@@ -1,0 +1,25 @@
+name = "MicroelectronicsProblems"
+uuid = "5d1e9c3a-8a51-4f86-9b0a-2c47e3b1f6d2"
+authors = ["Chris Winstead"]
+version = "0.1.0"
+
+[deps]
+Base64 = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"
+Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+Markdown = "d6f4376e-aef5-505a-96c1-9c027394607a"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+SchematicSVG = "fe0f8afc-60ab-40bb-850f-aaaf3f1447e3"
+Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
+
+[compat]
+Microelectronics = "1.5"
+SchematicSVG = "0.14"
+Unitful = "1"
+julia = "1.10"
+
+[extras]
+Microelectronics = "7558d6fc-9aaf-4343-9ca4-2cb62773acb1"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Microelectronics", "Test"]
