@@ -31,7 +31,7 @@ function mos_netlist(art, elements; VDD=nothing, kn=KN, vth=VTH, lambda=0.0u"V^-
     n = with_logger(NullLogger()) do
         spice_netlist(s; title="problem circuit", elements, supplies=sup)
     end
-    card = ".model $model nmos level=1 vto=$(ustrip(u"V", vth)) kp=$(ustrip(u"A/V^2", kn)) lambda=$(ustrip(u"V^-1", lambda))"
+    card = ".model $model nmos level=1 vto=$(ustrip(u"V", vth)) kp=$(float(ustrip(u"A/V^2", kn))) lambda=$(ustrip(u"V^-1", lambda))"
     replace(n, r"^\.end"m => card * "\n.end")
 end
 const NMOS1 = (model="nmos1", W=10e-6, L=10e-6)

@@ -111,13 +111,14 @@ end
     problem(id; seed=rand(UInt16))
 
 Generate problem `id` (see [`catalog`](@ref)). The same `seed` always gives the same
-problem, so you can come back to it or ask about it.
+problem, on any computer and with any Julia version (the numbers come from StableRNGs), so
+you can come back to it or ask about it.
 """
 function problem(id::Symbol; seed::Integer=rand(UInt16))
     g = get(CATALOG, id) do
         throw(ArgumentError("no problem :$id; see catalog()"))
     end
-    p = g.make(Xoshiro(seed))
+    p = g.make(StableRNG(seed))
     Problem(g.id, g.topic, UInt(seed), g.title, dedent(p.statement),
             Pair{Symbol,Answer}[k => v for (k, v) in pairs(p.answers)],
             dedent.(collect(String, get(p, :hints, String[]))), dedent(get(p, :solution, "")),
@@ -148,7 +149,7 @@ function judge(a::Numeric, x)
     x isa Number || return (false, "expected a number$(unitnote(a.value)), got `$(repr(x))`")
     v, y = asnum(a.value), asnum(x)
     if !samedim(v, y)
-        return (false, "this answer$(unitnote(a.value)); yours has units of `$(unit(y))`")
+        return (false, "this answer$(unitnote(a.value)); yours has $(unit(y) == NoUnits ? "no units" : "units of `$(unit(y))`")")
     end
     for (w, msg) in a.errors
         wv = asnum(w)
@@ -223,13 +224,14 @@ end
 
 The next hint for problem `p` (each call shows one more).
 """
-function hint(p::Problem)
-    isempty(p.hints) && return Markdown.parse("No hints for this problem; see `solution(p)`.")
+function hint(p::Problem; name="p")
+    isempty(p.hints) && return Markdown.parse("No hints for this problem; see `solution($name)`.")
     p.hints_shown = min(p.hints_shown + 1, length(p.hints))
     n = p.hints_shown
-    more = n < length(p.hints) ? "\n\n*($n of $(length(p.hints)); call `hint(p)` again for the next.)*" :
-                                 "\n\n*(That was the last hint; `solution(p)` shows the worked solution.)*"
-    mdparse(join(("**Hint $i.** " * p.hints[i] for i in 1:n), "\n\n") * more)
+    more = n < length(p.hints) ? "\n\n*($n of $(length(p.hints)); call `hint($name)` again for the next.)*" :
+                                 "\n\n*(That was the last hint; `solution($name)` shows the worked solution.)*"
+    text = join(("**Hint $i.** " * p.hints[i] for i in 1:n), "\n\n")
+    mdparse(replace(text, r"\bp(?=[;)])" => name) * more)
 end
 
 """
@@ -293,13 +295,15 @@ end
 # math; a leading space keeps it inline.
 mdparse(s) = Markdown.parse(replace(s, r"(\A|\n\n)\$(?!\$)" => s"\1 $"))
 
+"A schematic as a Markdown image, described in words for screen readers."
+figure_markdown(fig) = "![" * describe(fig) * "](data:image/svg+xml;base64," * base64encode(SchematicSVG.to_svg(fig)) * ")"
+
 function markdown(p::Problem)
     io = IOBuffer()
     println(io, "### ", p.title, "\n")
     println(io, p.statement, "\n")
     if p.figure !== nothing
-        svg = base64encode(SchematicSVG.to_svg(p.figure))
-        println(io, "![schematic](data:image/svg+xml;base64,", svg, ")\n")
+        println(io, figure_markdown(p.figure), "\n")
     end
     println(io, "- **Answer:** `", asking(p), "`")
     p.netlist === nothing || println(io, "- **Simulate:** `netlist(p)` gives the circuit's SPICE netlist")

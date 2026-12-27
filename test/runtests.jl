@@ -4,6 +4,12 @@ import Microelectronics
 
 const SEEDS = 1:60
 
+"The value of R₁ quoted in a problem statement."
+function resistance(s)
+    m = match(r"R_1\$ = ([0-9]+(?:\.[0-9]+)?) (k|M)?Ω", s)
+    parse(Float64, m[1]) * (m[2] === nothing ? 1 : m[2] == "k" ? 1e3 : 1e6) * u"Ω"
+end
+
 @testset "MicroelectronicsProblems" begin
     @testset "catalog" begin
         @test length(CATALOG) >= 30
@@ -176,7 +182,7 @@ const SEEDS = 1:60
         q(f) = redirect_stdout(f, devnull)
         for seed in 1:8
             p = problem(:blackbox_characterize; seed); a = answers(p)
-            m = match(r"V_\{GS\}\$ = ([0-9.]+) V, \$V_\{DS\}\$ = ([0-9.]+) V", p.statement)
+            m = match(r"V_\{GS\}\$ = ([0-9]+(?:\.[0-9]+)?) V, \$V_\{DS\}\$ = ([0-9]+(?:\.[0-9]+)?) V", p.statement)
             VG, VD = parse(Float64, m[1]), parse(Float64, m[2])
             q() do
                 Microelectronics.load_netlist(netlist(p))
@@ -234,6 +240,120 @@ const SEEDS = 1:60
                 Microelectronics.simulate(:ac; start=100u"Hz", stop=1u"kHz", steps=2)
             end
             @test isapprox(Microelectronics.NgHerb.getmagnitudevec("out")[1], abs(a.Av); rtol=1e-5)
+        end
+    end
+
+    @testset "new circuits agree with simulation" begin
+        q(f) = redirect_stdout(f, devnull)
+        run!(net, args...; kw...) = q() do
+            Microelectronics.load_netlist(net); Microelectronics.simulate(args...; kw...)
+        end
+        val(n) = only(Microelectronics.NgHerb.getrealvec(n))
+        mag(n) = Microelectronics.NgHerb.getmagnitudevec(n)
+        V(x) = ustrip(u"V", x)
+
+        # Linear amplifier models and the band-pass amplifier
+        for seed in 1:12
+            p = problem(:voltage_amp_coupling; seed)
+            run!(netlist(p), :ac; start=10u"Hz", stop=100u"Hz", steps=2)
+            @test isapprox(mag("out")[1], answers(p).AvL; rtol=1e-4)
+            p = problem(:bandpass_amplifier; seed); a = answers(p)
+            run!(netlist(p), :ac; start=0.1u"Hz", stop=1u"GHz", steps=50)
+            f = Microelectronics.NgHerb.getrealvec("frequency"); g = 20log10.(mag("out")); pk = maximum(g)
+            @test isapprox(pk, a.Am; atol=0.1)
+            lo, hi = f[findfirst(>=(pk - 3.0103), g)], f[findlast(>=(pk - 3.0103), g)]
+            @test isapprox(lo, ustrip(u"Hz", a.fL); rtol=0.06)
+            @test isapprox(hi, ustrip(u"Hz", a.fH); rtol=0.06)
+        end
+
+        # MOSFET stages: bias without λ in the hand analysis, so allow for the difference
+        for seed in 1:12
+            p = problem(:cs_degeneration_bypass; seed); a = answers(p)
+            run!(netlist(p), :op); @test isapprox(val("out"), V(a.VOUT); rtol=0.15)
+            run!(netlist(p), :ac; start=1u"μHz", stop=1u"MHz", steps=2)
+            @test isapprox(mag("out")[1], -a.Alow; rtol=0.15)
+            @test isapprox(mag("out")[end], -a.Ahigh; rtol=0.15)
+            p = problem(:cg_stage; seed); a = answers(p)
+            run!(netlist(p), :ac; start=100u"Hz", stop=1u"kHz", steps=2)
+            @test isapprox(mag("out")[1], a.Av; rtol=0.15)
+        end
+
+        # BJT bias
+        for seed in 1:12
+            p = problem(:bjt_four_resistor; seed); a = answers(p)
+            run!(netlist(p), :op); @test isapprox(val("out"), V(a.VC); rtol=0.12)
+        end
+
+        # Netlists written here from the problem's own numbers, independently of its solution
+        M = MicroelectronicsProblems
+        rx(s, r) = parse(Float64, match(r, s)[1])
+        T = M.TEMP_CARD
+        for seed in 1:25
+            p = problem(:rtl_inverter; seed); a = answers(p); s = p.statement
+            n = occursin("The NMOS", s); VDD = rx(s, r"V_\{DD\}\$ = ([0-9]+(?:\.[0-9]+)?) V"); Vt = rx(s, r"V_\{th\}\$\|? = ([0-9]+(?:\.[0-9]+)?) V"); VIN = rx(s, r"v_\{IN\}\$ = ([0-9]+(?:\.[0-9]+)?) V")
+            k = rx(s, r"k = ([0-9]+(?:\.[0-9]+)?) [μm]A") * (occursin(r"k = [0-9.]+ mA", s) ? 1e-3 : 1e-6); R = ustrip(u"Ω", resistance(s))
+            net = "* rtl\nVDD vdd 0 $VDD\nVIN in 0 $VIN\n" * (n ? "R1 vdd out $R\nM1 out in 0 0 m1 W=1u L=1u\n.model m1 nmos level=1 vto=$Vt kp=$k\n" :
+                                                              "R1 out 0 $R\nM1 out in vdd vdd m1 W=1u L=1u\n.model m1 pmos level=1 vto=-$Vt kp=$k\n") * ".end"
+            run!(net, :op); @test isapprox(val("out"), V(a.vout); rtol=0.01, atol=2e-3)
+
+            p = problem(:diode_test_point; seed); a = answers(p); s = p.statement
+            V0 = rx(s, r"V_0\$ = ([0-9]+(?:\.[0-9]+)?) mV") / 1000; I0 = rx(s, r"I_0\$ = ([0-9]+(?:\.[0-9]+)?) [μm]A") * (occursin(r"I_0\$ = [0-9.]+ μA", s) ? 1e-6 : 1e-3); nn = rx(s, r"n = ([0-9]+(?:\.[0-9]+)?)"); VS = rx(s, r"v_\{IN\}\$ = ([0-9]+(?:\.[0-9]+)?) V")
+            IS = I0 / (exp(V0 / (nn * 0.026)) - 1)
+            run!("* d\nVIN in 0 $VS\nR1 in out $(ustrip(u"Ω", resistance(s)))\nD1 out 0 d1\n.model d1 D(IS=$IS N=$nn)\n$T\n.end", :op)
+            @test isapprox(val("out"), V(a.VD); atol=2e-4)
+        end
+    end
+
+    @testset "homework" begin
+        M = MicroelectronicsProblems
+        sh(x) = sprint(show, MIME"text/plain"(), x)
+        mktempdir() do dir
+            sent = []; status = Ref(0)
+            send(u, b) = (push!(sent, b); status[])
+            mk(; kw...) = homework("HW03", [:rc_filter, :bode_extrapolation]; anumber="a01234567", dir, kw...)
+            hw = mk(; server="https://example.edu/hw", send)
+            p = hw[1]; a = answers(p.problem)
+            @test hw.anumber == "A01234567"
+            @test_throws ArgumentError answers(p)                       # locked until solved
+            @test occursin("opens when", sh(solution(p)))
+            @test occursin("check(p1;", M.markdown(p)) && occursin("Schematic. ", M.markdown(p))
+            # none of these count as attempts
+            check(p; fc=missing); check(p; fc=5); check(p; nosuch=3); check(p; kind=:neither); check(p; fc=NaN * u"Hz")
+            @test M.progress(p).attempts == 0 && isempty(hw.outbox)
+            # a wrong answer counts once, however often and in whatever units it is repeated
+            check(p; fc=2a.fc, kind=a.kind)
+            check(p; fc=uconvert(u"Hz", 2a.fc), kind=string(a.kind))
+            @test M.progress(p).attempts == 1
+            sleep(0.3)
+            @test length(hw.outbox) == 1                                # server unreachable: the report waits
+            # restart: attempts, solved parts and waiting reports are still there
+            hw = mk(; server="https://example.edu/hw", send); p = hw[1]
+            @test M.progress(p).attempts == 1 && :kind in M.progress(p).solved && length(hw.outbox) == 1
+            status[] = 200
+            @test occursin("solved", sh(check(p; fc=a.fc, Vout=a.Vout, phase=a.phase)))
+            s = scores(hw)
+            @test (s.attempted, s.solved, s.problems, s.percent) == (1, 1, 2, 50.0)
+            @test isempty(hw.outbox) && hw.reported == 2
+            for key in ("anumber", "problem", "seed", "time", "correct")
+                @test occursin("\"$key\":", sent[end])
+            end
+            check(p; fc=3a.fc)
+            @test M.progress(p).attempts == 2                           # already solved: no longer counted
+            @test occursin("Solution", sh(solution(p)))
+            write(hw.file, "garbage [[")                                # a damaged file is set aside, not lost
+            hw = @test_logs (:warn,) mk()
+            @test M.progress(hw[1]).attempts == 0 && isfile(hw.file * ".damaged")
+        end
+        @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A00000000", dir=nothing)
+        @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A123", dir=nothing)
+        @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A01234567", dir=nothing, server="http://example.edu")
+        # Seeds must never change: a student's numbers depend on them
+        @test homework_seed("A01234567", "HW03", :rc_filter) == 863346240
+        @test length(unique(homework_seed("A0123456$i", "HW03", :rc_filter) for i in 0:9)) == 10
+        # Every student gets the same kinds of answers in the same units, so one notebook fits all
+        for id in keys(CATALOG)
+            kinds = unique([[(k, a isa Numeric ? unit(a.value) : a.options) for (k, a) in problem(id; seed).answers] for seed in 1:20])
+            @test length(kinds) == 1
         end
     end
 end

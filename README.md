@@ -33,18 +33,26 @@ load_netlist(netlist(p)); simulate(:op)   # circuit problems: check by simulatio
 
 | topic | problems |
 |:--|:--|
+| `:amplifier_models` | Thévenin sources, the four amplifier models with source and load coupling, choosing a type, cascades, linearization, differential resistance |
+| `:frequency_response` | RC filters, Bode extrapolation, band-pass amplifiers, coupling capacitors, harmonics and aliasing |
 | `:carriers` | intrinsic and extrinsic concentrations, fixed and net charge, compensation, degenerate doping |
 | `:transport` | resistivity, drift field, diffusion current (with direction), drift + diffusion |
 | `:junctions` | V_bi, depletion width and field, one-sided junctions, capacitance, bias for a width |
 | `:breakdown` | breakdown voltage, Zener vs avalanche, temperature coefficient, critical field |
 | `:diodes` | diode equation (current from voltage and back), 60 mV per decade, law of the junction, small-signal resistance, diode–resistor circuit, choosing a diode model |
+| `:diode_circuits` | diode logic, test-point and linearized iteration, rectifiers, envelope detector, multi-diode regulator, clamp |
+| `:memristors` | concepts, state of an ideal memristor, flux and lobe narrowing, reading a resistive memory cell |
 | `:photonics` | photon absorption vs bandgap, cutoff wavelength, photocurrent and responsivity, pixel exposure time, LED materials (direct/indirect, wavelength), PIN capacitance |
 | `:mosfet_models` | oxide capacitance and K_n, threshold with body effect, triode current and on-resistance, g_m and r_o, weak-inversion current, subthreshold slope, g_m in weak vs strong inversion |
 | `:mosfet_dc` | saturation current, λ, operating region, common-source bias (incl. triode), diode-connected bias and design, RTL inverter at the saturation edge, source degeneration, current mirror, parameter extraction by simulation |
+| `:mosfet_circuits` | NMOS and PMOS RTL inverters, small-signal parameters, pass transistors, transmission gate, static CMOS logic (textbook notation, k) |
+| `:amplifier_stages` | degeneration and bypass, active load, resistance into drain and source, common gate, follower as a buffer, mirror and feedback bias, Miller effect, gain against bandwidth |
+| `:bjts` | active mode, four-resistor bias, common emitter, emitter follower, current mirror |
 | `:amplifiers` | common-source gain (plain, degenerated, current-source load, and the effect of (1 + λV_DS) on bias, g_m, r_o and gain), source follower (with and without body effect), common gate, designing a CS stage, choosing a configuration |
 | `:abstract_devices` | a FET-like device defined by a sigmoid i_D(v_GS) with optional output conductance: bias point and g_m from the definition, where g_m peaks, CS stage with r_o, degenerated stage and follower biased by iteration, terminal resistances of a variant with control current (hybrid-π in disguise), parameter extraction; devices known only from measurements: g_m by finite differences (central vs forward), an amplifier from two small tables, load-line biasing by interpolation, and a black-box SPICE subcircuit to characterize by simulation; an abstract differential pair (`tanh_pair`): transconductance and steering, resistive-load gain, linear input range by iteration |
 | `:differential` | MOSFET differential pairs: bias, resistive-load gain, large-signal steering, input common-mode range, CMRR, offset from mismatch; five-transistor OTA gain, GBW and slew rate, OTA design |
 | `:opamps` | inverting and non-inverting gain and bandwidth, output saturation, slew-rate limiting, transconductance amplifier and its current limit |
+| `:opamp_circuits` | finite open-loop gain, rails, transresistance amplifier, followers, difference and instrumentation amplifiers, CMRR, bias current and offset, gain-bandwidth, full-power bandwidth, integrators, auto-zeroing |
 | `:optoelectronics` | transresistance photodetector output range, largest R_F, slew-rate limit; LED driver bias and R_I; optical link gain |
 | `:memory` | array organization and address bits, dynamic hold time, the DRAM cell's weak 1, charge-sharing bump, tallest readable bit line, refresh budget, 6T SRAM sizing |
 
@@ -73,6 +81,18 @@ Many are ported from the course's Octave/YAML homework bank, with more of each p
 randomized. Constants follow that bank: nᵢ = 1.5 × 10¹⁰ cm⁻³, U_T = 26 mV,
 K_n = 590 μA/V², V_th = 0.43 V, λ = 0.06 V⁻¹ (all in `src/materials.jl`; every problem
 states the values it uses).
+
+## Graded homework
+
+`homework("HW03", [:rc_filter, :bode_extrapolation]; anumber="A01234567")` makes a set of problems
+whose numbers come from the student's A-number. Submissions are counted and saved, `scores(hw)`
+shows the score table, and each submission can be reported to a server over HTTPS. The
+[`homework`](homework) folder has the 15 weekly notebooks for Spring 2027, the schedule they are
+built from, and an example server.
+
+Random values come from [StableRNGs](https://github.com/JuliaRandom/StableRNGs.jl), so a seed gives
+the same problem in every version of Julia. (Version 0.1 used Julia's own generator: seeds written
+down with 0.1 give different numbers now.)
 
 ## Writing a problem
 
@@ -119,7 +139,7 @@ text renders without stray code blocks, and the circuit problems agree with ngsp
 
 ## Registering in LEFT_registry
 
-Requires SchematicSVG 0.14. Microelectronics (≥ 1.5, from LEFT_registry) is a test-only
+Requires SchematicSVG 0.14 or 0.15. Microelectronics (≥ 1.5, from LEFT_registry) is a test-only
 dependency, also needed for the simulation steps in notebooks. CI (`.github/workflows/CI.yml`)
 adds LEFT_registry before resolving, and runs the tests on Julia 1.10 and the latest release.
 

@@ -8,8 +8,8 @@ topic!(:diodes, "Forward-biased diodes")
 diode_note(IS) = "Use \$I_S\$ = $(fmt(IS)) and \$U_T\$ = $(fmt(UT)) (ideality factor n = 1)."
 diode_card(IS) = ".model dideal D(IS=$(ustrip(u"A", IS)) N=1 RS=0)"
 "SPICE text of a drawing, with extra model cards."
-function card_netlist(art, elements, cards...; VDD=nothing)
-    sup = VDD === nothing ? Dict{String,Any}() : Dict{String,Any}("vdd" => VDD)
+function card_netlist(art, elements, cards...; VDD=nothing, VCC=nothing)
+    sup = Dict{String,Any}(k => v for (k, v) in ("vdd" => VDD, "vcc" => VCC) if v !== nothing)
     n = with_logger(NullLogger()) do
         spice_netlist(ascii_schematic(art); title="problem circuit", elements, supplies=sup)
     end

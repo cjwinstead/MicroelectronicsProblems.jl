@@ -1,0 +1,122 @@
+# The homework schedule. Edit this file, then run  julia --project=homework homework/build.jl
+# to rebuild the notebooks in homework/notebooks.
+#
+# Changing `term` or a homework's `name` changes every student's numbers, so settle them before
+# the first notebook goes out. Changing a list of problems changes only the problems you touch.
+
+course = "Microelectronics"
+term = "S27"
+
+# Where submissions are reported. Leave empty to report nothing.
+# Must start with https://, for example "https://homework.example.edu/submit"
+server = ""
+
+[[homework]]
+name = "HW01"
+title = "Signal sources and amplifier models"
+reading = "Introduction: Signal sources; Linear Amplifier Models; Source and Load Coupling"
+days = ["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15"]
+problems = ["thevenin_source", "voltage_amp_coupling", "transresistance_coupling", "current_amp_design", "amplifier_selection"]
+
+[[homework]]   # Martin Luther King Jr. Day is January 18
+name = "HW02"
+title = "Linearization and small-signal analysis"
+reading = "Introduction: Real Amplifiers; Linearization; Procedure for small-signal analysis; Equivalent small-signal resistance"
+days = ["2027-01-19", "2027-01-20", "2027-01-21", "2027-01-22"]
+problems = ["amplifier_cascade", "nonlinear_gain", "differential_resistance", "thermistor_linearization"]
+
+[[homework]]
+name = "HW03"
+title = "Frequency response"
+reading = "Introduction: Spectrum and Frequency Response; Frequency Response of Amplifiers; Harmonic distortion"
+days = ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29"]
+problems = ["rc_filter", "bode_extrapolation", "bandpass_amplifier", "coupling_design", "harmonics_aliasing"]
+
+[[homework]]
+name = "HW04"
+title = "Op-amp configurations"
+reading = "Operational Amplifier Circuits: Amplifiers with finite open-loop gain"
+days = ["2027-02-01", "2027-02-02", "2027-02-03", "2027-02-04", "2027-02-05"]
+problems = ["opamp_rails", "finite_gain", "gain_correction", "follower_buffer", "photodiode_amplifier"]
+
+[[homework]]
+name = "HW05"
+title = "Difference amplifiers and op-amp imperfections"
+reading = "Operational Amplifier Circuits: Difference amplifiers; Instrumentation amplifiers; Non-Ideal Op Amp Characteristics"
+days = ["2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12"]
+problems = ["difference_amplifier", "cmrr_mismatch", "instrumentation_amplifier", "bias_current_limit", "offset_superposition"]
+
+[[homework]]   # Presidents' Day is February 15
+name = "HW06"
+title = "Op-amp bandwidth, slewing and integrators"
+reading = "Operational Amplifier Circuits: Frequency Response of Op Amps; Op Amp Integrators and Differentiators"
+days = ["2027-02-16", "2027-02-17", "2027-02-18", "2027-02-19"]
+problems = ["gain_bandwidth_design", "full_power_bandwidth", "miller_integrator", "switched_capacitor"]
+
+[[homework]]
+name = "HW07"
+title = "Diode models"
+reading = "Diodes: Introduction to Diodes, through Iteration with the linearized model"
+days = ["2027-02-22", "2027-02-23", "2027-02-24", "2027-02-25", "2027-02-26"]
+problems = ["diode_logic", "diode_current", "diode_resistor", "diode_test_point", "diode_linearized"]
+
+[[homework]]
+name = "HW08"
+title = "Diode circuits"
+reading = "Diodes: Essential Diode Circuits"
+days = ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05"]
+problems = ["half_wave_rectifier", "envelope_detector", "bridge_rectifier", "diode_regulator", "clamp"]
+
+[[homework]]   # Spring break is March 8 to 12
+name = "HW09"
+title = "Memristors, and a first look at MOSFETs"
+reading = "Memristors: the whole chapter. MOSFETs: Why do we need transistors?; MOSFET Operating Modes"
+note = "Some problems write $K_n$ and $V_{ov}$ for the textbook's $k$ and $V_{OV}$."
+days = ["2027-03-15", "2027-03-16", "2027-03-17", "2027-03-18", "2027-03-19"]
+problems = ["memristor_concepts", "memristor_state", "memristor_flux", "rram_read", "mos_region"]
+
+[[homework]]
+name = "HW10"
+title = "MOSFET operating modes and small-signal parameters"
+reading = "MOSFETs: MOSFET Operating Modes; NMOS RTL Inverter Analysis; Behavior in Saturation"
+note = "Some problems write $K_n$ and $V_{ov}$ for the textbook's $k$ and $V_{OV}$."
+days = ["2027-03-22", "2027-03-23", "2027-03-24", "2027-03-25", "2027-03-26"]
+problems = ["triode_current", "rtl_edge", "rtl_inverter", "extract_parameters", "mosfet_small_signal"]
+
+[[homework]]
+name = "HW11"
+title = "MOSFET bias circuits, switches and logic"
+reading = "MOSFETs: Some important DC configurations; MOSFETs as Switches"
+note = "Some problems write $K_n$ and $V_{ov}$ for the textbook's $k$ and $V_{OV}$."
+days = ["2027-03-29", "2027-03-30", "2027-03-31", "2027-04-01", "2027-04-02"]
+problems = ["diode_connected", "source_degeneration", "pass_transistor", "cmos_logic", "transmission_gate"]
+
+[[homework]]
+name = "HW12"
+title = "Common-source amplifiers"
+reading = "MOSFETs: MOSFETs as Amplifiers; Amplifier analysis: general principles"
+note = "Some problems write $K_n$ and $V_{ov}$ for the textbook's $k$ and $V_{OV}$."
+days = ["2027-04-05", "2027-04-06", "2027-04-07", "2027-04-08", "2027-04-09"]
+problems = ["cs_gain", "cs_active_load", "cs_degeneration_bypass", "terminal_resistances", "cs_design"]
+
+[[homework]]
+name = "HW13"
+title = "Common gate, source follower and biasing"
+reading = "MOSFETs: Common-Gate amplifier configuration; Source Follower configuration; Biasing MOSFET amplifiers"
+note = "Some problems write $K_n$ and $V_{ov}$ for the textbook's $k$ and $V_{OV}$."
+days = ["2027-04-12", "2027-04-13", "2027-04-14", "2027-04-15", "2027-04-16"]
+problems = ["cg_stage", "source_follower", "follower_as_buffer", "mirror_bias", "feedback_bias"]
+
+[[homework]]
+name = "HW14"
+title = "Amplifier bandwidth, and bipolar transistors"
+reading = "MOSFETs: Frequency response of CMOS amplifiers. Bipolar Junction Transistors: through Biasing a BJT"
+days = ["2027-04-19", "2027-04-20", "2027-04-21", "2027-04-22", "2027-04-23"]
+problems = ["miller_input_pole", "cs_gain_bandwidth", "load_for_bandwidth", "bjt_active", "bjt_four_resistor"]
+
+[[homework]]   # April 27 is the last day of classes
+name = "HW15"
+title = "BJT amplifiers"
+reading = "Bipolar Junction Transistors: BJT Amplifier Configurations; Current mirror"
+days = ["2027-04-26", "2027-04-27", "2027-04-27"]
+problems = ["ce_amplifier", "emitter_follower", "bjt_mirror"]
