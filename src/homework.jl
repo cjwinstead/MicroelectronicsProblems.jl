@@ -1,7 +1,7 @@
 # ───────────────────────── graded homework ─────────────────────────
 # A homework set is a list of catalog problems whose numbers come from the student's
-# A-number. Every submission is checked at once, counted, saved next to the notebook, and
-# (if the instructor gives a server address) reported.
+# A-number. Every submission is checked at once, counted, and saved next to the notebook with
+# a log of the work (see activity.jl).
 #
 # Checking happens on the student's machine, so scores are a convenience for grade entry,
 # not proof: anyone determined can read the answers out of the package.
@@ -30,11 +30,7 @@ mutable struct Homework
     problems::Vector{Any}         # HomeworkProblem, in order
     progress::Dict{Symbol,Progress}
     file::Union{Nothing,String}   # where progress is saved
-    server::String                # where submissions are reported ("" = nowhere)
-    outbox::Vector{Dict{String,Any}}
-    reported::Int
-    lock::ReentrantLock           # one report at a time
-    send::Function                # (url, json) -> HTTP status; replaced in tests
+    log::Vector{Event}
 end
 
 "One problem of a [`Homework`](@ref). It works with `check`, `hint`, `netlist`, `figure` and `practice`."
@@ -71,43 +67,45 @@ function homework_seed(anumber, name, id; term=DEFAULT_TERM)
 end
 
 """
-    homework(name, ids; anumber, server="", term="S27", dir=pwd())
+    homework(name, ids; anumber, term="S27", dir=pwd())
 
 Start (or resume) a homework set: `name` such as `"HW03"`, the catalog ids of its problems,
 and the student's A-number, which sets the numbers in every problem.
 
-Progress is saved in `dir`, so restarting the notebook and running it again keeps the
-score. If `server` is an `https://` address, each new submission is also sent there; see
-[`report_message`](@ref) for what it contains.
+Progress and the activity log are saved in `dir`, so restarting the notebook and running it
+again keeps the score. If that file is missing, they are read back from the saved notebook.
 """
-function homework(name::AbstractString, ids; anumber, server="", term=DEFAULT_TERM, dir=pwd(), send=post_json)
+function homework(name::AbstractString, ids; anumber, term=DEFAULT_TERM, dir=pwd())
     a = anumber_string(anumber)
     ids = collect(Symbol, ids)
     allunique(ids) || throw(ArgumentError("each problem can appear only once in a homework set"))
-    server = String(strip(server))
-    isempty(server) || startswith(server, "https://") || occursin(r"^http://(localhost|127\.0\.0\.1)[:/]", server) ||
-        throw(ArgumentError("the server address must start with https://, so A-numbers aren't sent in the clear"))
     file = dir === nothing ? nothing : joinpath(dir, "$name-progress-$a.toml")
-    hw = Homework(name, term, a, [], Dict(id => Progress() for id in ids), file, server, [], 0, ReentrantLock(), send)
+    hw = Homework(name, term, a, [], Dict(id => Progress() for id in ids), file, Event[])
     for (n, id) in enumerate(ids)
         push!(hw.problems, HomeworkProblem(problem(id; seed=homework_seed(a, name, id; term)), n, hw))
     end
     load_progress!(hw)
+    log!(hw, :start, :none, watch_cells!(hw) ? "jupyter" : "other")
     hw
 end
 
-Base.getindex(hw::Homework, n::Integer) = hw.problems[n]
+function Base.getindex(hw::Homework, n::Integer)
+    log!(hw, :open, hw.problems[n].problem.id; once=true)
+    hw.problems[n]
+end
 Base.length(hw::Homework) = length(hw.problems)
-Base.iterate(hw::Homework, s=1) = s > length(hw) ? nothing : (hw[s], s + 1)
+Base.iterate(hw::Homework, s=1) = iterate(hw.problems, s)
 
 # ───────── saved progress ─────────
 
+record(hw::Homework) = Dict{String,Any}("homework" => hw.name, "term" => hw.term, "anumber" => hw.anumber,
+    "log" => eventstring.(hw.log),
+    "problem" => Dict(string(p.problem.id) => Dict("attempts" => progress(p).attempts, "solved" => sort!(string.(collect(progress(p).solved))),
+        "parts" => nparts(p), "tried" => progress(p).tried, "solved_at" => progress(p).solved_at) for p in hw))
+
 function save_progress(hw::Homework)
     hw.file === nothing && return
-    d = Dict{String,Any}("homework" => hw.name, "term" => hw.term, "anumber" => hw.anumber,
-        "reported" => hw.reported, "outbox" => hw.outbox,
-        "problem" => Dict(string(id) => Dict("attempts" => p.attempts, "solved" => sort!(string.(collect(p.solved))),
-                                             "tried" => p.tried, "solved_at" => p.solved_at) for (id, p) in hw.progress))
+    d = record(hw)
     try
         # write a new file, then swap it in, so an interruption can't leave half a file
         tmp = hw.file * ".tmp"
@@ -119,18 +117,37 @@ function save_progress(hw::Homework)
     nothing
 end
 
-function load_progress!(hw::Homework)
-    (hw.file === nothing || !isfile(hw.file)) && return
-    d = try
-        TOML.parsefile(hw.file)
-    catch
-        aside = hw.file * ".damaged"
-        mv(hw.file, aside; force=true)
-        @warn "The saved progress file couldn't be read. It was kept as $(basename(aside)), and this homework starts fresh."
-        return
+"The record in a saved notebook in the same folder, for when the progress file is missing."
+function notebook_record(hw::Homework)
+    best = nothing
+    for f in readdir(dirname(hw.file); join=true)
+        endswith(f, ".ipynb") || continue
+        for d in (try embedded_records(f) catch; [] end)
+            all(get(d, k, "") == v for (k, v) in ("homework" => hw.name, "term" => hw.term, "anumber" => hw.anumber)) || continue
+            (best === nothing || length(get(d, "log", [])) > length(get(best, "log", []))) && (best = d)
+        end
     end
-    hw.reported = get(d, "reported", 0)
-    hw.outbox = Dict{String,Any}[m for m in get(d, "outbox", [])]
+    best
+end
+
+function load_progress!(hw::Homework)
+    hw.file === nothing && return
+    d = nothing
+    if isfile(hw.file)
+        d = try
+            TOML.parsefile(hw.file)
+        catch
+            aside = hw.file * ".damaged"
+            mv(hw.file, aside; force=true)
+            @warn "The saved progress file couldn't be read. It was kept as $(basename(aside)). Your progress is taken from the saved notebook if it is there."
+            nothing
+        end
+    end
+    d === nothing && (d = notebook_record(hw))
+    d === nothing && return
+    for s in get(d, "log", String[])
+        try; push!(hw.log, Event(s)); catch; end
+    end
     saved = get(d, "problem", Dict())
     for hp in hw
         s = get(saved, string(hp.problem.id), nothing)
@@ -155,7 +172,7 @@ function fingerprint(given)
     bytes2hex(sha256(join(sort!(["$k=$(canon(x))" for (k, x) in given]), ";")))[1:12]
 end
 
-timestamp() = Dates.format(now(UTC), dateformat"yyyy-mm-ddTHH:MM:SS") * "Z"
+showanswer(x) = x isa Union{Real,Quantity} && ustrip(x) isa Real ? string(x isa Quantity ? round(ustrip(float(x)); sigdigits=5) * unit(x) : round(float(x); sigdigits=5)) : string(x)
 
 """
     check(p; name=value, ...)
@@ -170,10 +187,11 @@ function check(hp::HomeworkProblem; kw...)
     names = first.(p.answers)
     given = [(k, x) for (k, x) in kw if x !== missing]
     isempty(given) && return mdparse("*Not answered yet.* Replace `missing` with your answers, then run the cell again. " * howto(hp))
-    lines, good, counted = String[], Symbol[], Tuple{Symbol,Any}[]
+    lines, told, good, counted = String[], String[], Symbol[], Tuple{Symbol,Any}[]
     for (k, x) in given
         i = findfirst(==(k), names)
         if i === nothing
+            push!(told, "$k ?")
             push!(lines, "- ❓ `$k`: this problem has no answer by that name (answers: $(join(("`$n`" for n in names), ", ")))")
             continue
         end
@@ -181,6 +199,7 @@ function check(hp::HomeworkProblem; kw...)
         ok, msg = judge(a, x)
         wellformed(a, x) && push!(counted, (k, x))
         ok && push!(good, k)
+        push!(told, "$k = $(showanswer(x)) " * (ok ? "✓" : wellformed(a, x) ? "✗" : "?"))
         push!(lines, ok ? "- ✅ `$k` is correct" : wellformed(a, x) ? "- ❌ `$k`: $msg" : "- ❓ `$k`: $msg (not counted)")
     end
     was_solved = issolved(hp)
@@ -190,10 +209,10 @@ function check(hp::HomeworkProblem; kw...)
         pr.attempts += 1
         push!(pr.tried, mark)
         union!(pr.solved, good)
-        issolved(hp) && (pr.solved_at = timestamp())
-        isempty(hw.server) || push!(hw.outbox, report_message(hp))
-        save_progress(hw)
-        isempty(hw.outbox) || @async send_reports(hw)      # don't make the student wait
+        issolved(hp) && (pr.solved_at = Dates.format(localtime(), dateformat"yyyy-mm-ddTHH:MM:SS"))
+        log!(hw, :check, p.id, join(told, ", "))            # this also saves the progress
+    elseif isempty(counted) && !was_solved
+        log!(hw, :slip, p.id, join(told, ", "); once=true)
     end
     left = [n for n in names if !(n in pr.solved)]
     if issolved(hp)
@@ -203,15 +222,22 @@ function check(hp::HomeworkProblem; kw...)
     else
         push!(lines, "\nStill needed: " * join(("`$n`" for n in left), ", ") * ".")
     end
-    push!(lines, "\n*Attempts: $(pr.attempts). Parts correct: $(length(pr.solved)) of $(nparts(hp)).*")
+    push!(lines, "\n*Attempts: $(pr.attempts). Parts correct: $(length(pr.solved)) of $(nparts(hp)). Checked $(Dates.format(now(), dateformat"yyyy-mm-dd HH:MM")).*")
     mdparse(rename(hp, join(lines, "\n")))
 end
 
-hint(hp::HomeworkProblem) = hint(hp.problem; name="p$(hp.number)")
+function hint(hp::HomeworkProblem)
+    text = hint(hp.problem; name="p$(hp.number)")
+    log!(hp.homework, :hint, hp.problem.id, "number $(hp.problem.hints_shown)"; once=true)
+    text
+end
 
 "The worked solution of a homework problem, once you have solved it."
 function solution(hp::HomeworkProblem)
-    issolved(hp) && return solution(hp.problem)
+    if issolved(hp)
+        log!(hp.homework, :solution, hp.problem.id; once=true)
+        return solution(hp.problem)
+    end
     n = hp.number
     mdparse("The solution opens when every part is correct. If you are stuck, try `hint(p$n)`, or work a similar " *
             "problem with different numbers: `q = practice(p$n)`, then `solution(q)`.")
@@ -229,7 +255,10 @@ figure(hp::HomeworkProblem) = figure(hp.problem)
 An ungraded problem of the same kind as homework problem `p`, with different numbers and
 its worked solution available.
 """
-practice(hp::HomeworkProblem; seed::Integer=rand(UInt16)) = problem(hp.problem.id; seed)
+function practice(hp::HomeworkProblem; seed::Integer=rand(UInt16))
+    log!(hp.homework, :practice, hp.problem.id)
+    problem(hp.problem.id; seed)
+end
 
 # Problem texts refer to the problem as `p`; in a homework it is `p1`, `p2`, …
 rename(hp::HomeworkProblem, s) = replace(s, r"\bp(?=[;)])" => "p$(hp.number)")
@@ -262,11 +291,10 @@ Base.show(io::IO, hp::HomeworkProblem) = print(io, "HomeworkProblem($(hp.homewor
 function Base.show(io::IO, ::MIME"text/markdown", hw::Homework)
     print(io, "**$(hw.name)** for **$(hw.anumber)**: $(length(hw)) problems, numbered `p1` to `p$(length(hw))`.\n\n")
     hw.file === nothing || print(io, "- Your progress is saved in `$(basename(hw.file))`, in the same folder as this notebook.\n")
-    isempty(hw.server) || print(io, "- Each submission is reported to `$(serverhost(hw))`: your A-number, the problem, its seed, the date and time, and whether it was correct.\n")
+    print(io, "- The notebook keeps a log of your work: when you open problems, run calculations, ask for hints and submit answers. See it with `activity(hw)`.\n")
 end
 Base.show(io::IO, ::MIME"text/plain", hw::Homework) = print(io, mdparse(sprint(show, MIME"text/markdown"(), hw)))
 Base.show(io::IO, hw::Homework) = print(io, "Homework($(hw.name), $(hw.anumber), $(length(hw)) problems)")
-serverhost(hw) = String(split(replace(hw.server, r"^https?://" => ""), '/')[1])
 
 # ───────── scores ─────────
 
@@ -291,10 +319,10 @@ end
     scores(hw)
 
 The score table: attempts and correct answers for every problem, and the totals to enter in
-the grade book.
+the grade book. In Jupyter it also stores the activity log in the notebook, for
+[`review_homework`](@ref).
 """
 function scores(hw::Homework)
-    isempty(hw.outbox) || timedwait(() -> isempty(hw.outbox), 6.0; pollint=0.1) == :ok || send_reports(hw)
     pts = sum(length(progress(p).solved) / nparts(p) for p in hw; init=0.0)
     Scores(hw, count(p -> progress(p).attempts > 0, hw.problems), count(issolved, hw.problems), length(hw),
            pts, 100pts / max(length(hw), 1), Dates.format(now(), dateformat"yyyy-mm-dd HH:MM"))
@@ -303,72 +331,17 @@ end
 function Base.show(io::IO, ::MIME"text/markdown", s::Scores)
     hw = s.homework
     println(io, "### $(hw.name) scores for $(hw.anumber)\n")
-    println(io, "| Problem | Title | Attempts | Parts correct | Status | Points |")
-    println(io, "|--:|:--|--:|--:|:--|--:|")
+    println(io, "| Problem | Title | Attempts | Parts correct | Status | Calculations | Minutes | Points |")
+    println(io, "|--:|:--|--:|--:|:--|--:|--:|--:|")
+    eff = effort(hw.log); jup = totals(hw.log).cells !== missing
     for p in hw
-        pr = progress(p)
+        pr = progress(p); w = get(eff, p.problem.id, (minutes=0.0, cells=0))
         st = issolved(p) ? "✅ solved" : pr.attempts == 0 ? "not attempted" : isempty(pr.solved) ? "❌ not yet" : "partly solved"
-        println(io, "| $(p.number) | $(p.problem.title) | $(pr.attempts) | $(length(pr.solved)) of $(nparts(p)) | $st | $(round(length(pr.solved) / nparts(p); digits=2)) |")
+        println(io, "| $(p.number) | $(p.problem.title) | $(pr.attempts) | $(length(pr.solved)) of $(nparts(p)) | $st | $(jup ? w.cells : "unknown") | $(pr.attempts == 0 ? "" : showmin(w.minutes)) | $(round(length(pr.solved) / nparts(p); digits=2)) |")
     end
-    println(io, "| | **Total** | **$(sum(progress(p).attempts for p in hw))** | **$(sum(length(progress(p).solved) for p in hw)) of $(sum(nparts, hw.problems))** | **$(s.solved) of $(s.problems) solved** | **$(round(s.points; digits=2)) of $(s.problems)** |\n")
+    println(io, "| | **Total** | **$(sum(progress(p).attempts for p in hw))** | **$(sum(length(progress(p).solved) for p in hw)) of $(sum(nparts, hw.problems))** | **$(s.solved) of $(s.problems) solved** | | | **$(round(s.points; digits=2)) of $(s.problems)** |\n")
     println(io, "**Score: $(round(s.percent; digits=1))%** ($(s.attempted) of $(s.problems) problems attempted, $(s.solved) solved), $(s.time).")
-    if !isempty(hw.server)
-        n = length(hw.outbox)
-        print(io, "\nSubmissions reported to the server: $(hw.reported)." *
-                  (n == 0 ? "" : " Waiting to be sent: $n. They are saved, and will go out the next time you check an answer or run this cell while online."))
-    end
+    println(io, "\nWork log: ", activity_line(hw.log), ".\n")
+    get(io, :record, true) && print(io, embed(record(hw)))
 end
-Base.show(io::IO, ::MIME"text/plain", s::Scores) = print(io, mdparse(sprint(show, MIME"text/markdown"(), s)))
-
-# ───────── reporting to a server ─────────
-
-"""
-    report_message(p)
-
-What a submission sends to the server, as a flat dictionary: `anumber`, `term`, `homework`,
-`problem` (its id), `number`, `seed`, `time` (UTC), `attempt`, `parts_correct`, `parts`,
-`correct` (all parts), and `event`, an id that lets the server ignore repeats. The answers
-themselves are not sent.
-"""
-function report_message(hp::HomeworkProblem)
-    hw, p, pr = hp.homework, hp.problem, progress(hp)
-    t = timestamp()
-    m = Dict{String,Any}("anumber" => hw.anumber, "term" => hw.term, "homework" => hw.name, "problem" => string(p.id),
-        "number" => hp.number, "seed" => Int(p.seed), "time" => t, "attempt" => pr.attempts,
-        "parts_correct" => length(pr.solved), "parts" => nparts(hp), "correct" => issolved(hp))
-    m["event"] = bytes2hex(sha256(join((hw.anumber, hw.term, hw.name, p.id, pr.attempts, t, last(pr.tried)), "/")))[1:24]
-    m
-end
-
-jsonvalue(x::Bool) = string(x)
-jsonvalue(x::Integer) = string(x)
-jsonvalue(x::AbstractString) = "\"" * escape_string(x) * "\""        # ASCII only: ids, names and dates
-json(m::AbstractDict) = "{" * join(("\"$k\":$(jsonvalue(m[k]))" for k in sort!(collect(keys(m)))), ",") * "}"
-
-"POST `body` to `url` and return the HTTP status, or 0 if the server can't be reached."
-function post_json(url, body)
-    r = Downloads.request(url; method="POST", input=IOBuffer(body), output=devnull, timeout=5, throw=false,
-                          headers=["Content-Type" => "application/json", "User-Agent" => "MicroelectronicsProblems.jl"])
-    r isa Downloads.Response ? r.status : 0
-end
-
-"Send the waiting reports, oldest first. Whatever doesn't go through stays saved for next time."
-function send_reports(hw::Homework)
-    trylock(hw.lock) || return
-    try
-        while !isempty(hw.outbox)
-            m = first(hw.outbox)
-            status = try hw.send(hw.server, json(m)) catch; 0 end
-            if 200 <= status < 300
-                hw.reported += 1
-            elseif !(status in (400, 422))      # those mean the server will never accept this message
-                break
-            end
-            popfirst!(hw.outbox)
-        end
-        save_progress(hw)
-    finally
-        unlock(hw.lock)
-    end
-    nothing
-end
+Base.show(io::IO, ::MIME"text/plain", s::Scores) = print(io, mdparse(sprint(show, MIME"text/markdown"(), s; context=:record => false)))

@@ -86,9 +86,10 @@ states the values it uses).
 
 `homework("HW03", [:rc_filter, :bode_extrapolation]; anumber="A01234567")` makes a set of problems
 whose numbers come from the student's A-number. Submissions are counted and saved, `scores(hw)`
-shows the score table, and each submission can be reported to a server over HTTPS. The
-[`homework`](homework) folder has the 15 weekly notebooks for Spring 2027, the schedule they are
-built from, and an example server.
+shows the score table, and `activity(hw)` shows a log of the work, which is stored in the notebook.
+`review_homework(folder)` summarizes the notebooks that students hand in. The
+[`homework`](homework) folder has the 15 weekly notebooks for Spring 2027 and the schedule they are
+built from.
 
 Random values come from [StableRNGs](https://github.com/JuliaRandom/StableRNGs.jl), so a seed gives
 the same problem in every version of Julia. (Version 0.1 used Julia's own generator: seeds written

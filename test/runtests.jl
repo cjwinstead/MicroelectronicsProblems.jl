@@ -1,3 +1,4 @@
+using Dates
 using MicroelectronicsProblems, Test, Unitful
 using MicroelectronicsProblems: CATALOG, Numeric, Choice, markdown, judge
 import Microelectronics
@@ -308,45 +309,79 @@ end
         M = MicroelectronicsProblems
         sh(x) = sprint(show, MIME"text/plain"(), x)
         mktempdir() do dir
-            sent = []; status = Ref(0)
-            send(u, b) = (push!(sent, b); status[])
-            mk(; kw...) = homework("HW03", [:rc_filter, :bode_extrapolation]; anumber="a01234567", dir, kw...)
-            hw = mk(; server="https://example.edu/hw", send)
-            p = hw[1]; a = answers(p.problem)
+            mk(; d=dir) = homework("HW03", [:rc_filter, :bode_extrapolation]; anumber="a01234567", dir=d)
+            count_of(hw, w) = count(e -> e.what == w, hw.log)
+            hw = mk(); p = hw[1]; a = answers(p.problem)
             @test hw.anumber == "A01234567"
             @test_throws ArgumentError answers(p)                       # locked until solved
             @test occursin("opens when", sh(solution(p)))
             @test occursin("check(p1;", M.markdown(p)) && occursin("Schematic. ", M.markdown(p))
             # none of these count as attempts
             check(p; fc=missing); check(p; fc=5); check(p; nosuch=3); check(p; kind=:neither); check(p; fc=NaN * u"Hz")
-            @test M.progress(p).attempts == 0 && isempty(hw.outbox)
+            @test M.progress(p).attempts == 0 && count_of(hw, :check) == 0 && count_of(hw, :slip) == 4
             # a wrong answer counts once, however often and in whatever units it is repeated
             check(p; fc=2a.fc, kind=a.kind)
             check(p; fc=uconvert(u"Hz", 2a.fc), kind=string(a.kind))
-            @test M.progress(p).attempts == 1
-            sleep(0.3)
-            @test length(hw.outbox) == 1                                # server unreachable: the report waits
-            # restart: attempts, solved parts and waiting reports are still there
-            hw = mk(; server="https://example.edu/hw", send); p = hw[1]
-            @test M.progress(p).attempts == 1 && :kind in M.progress(p).solved && length(hw.outbox) == 1
-            status[] = 200
+            @test M.progress(p).attempts == 1 && count_of(hw, :check) == 1
+            @test occursin("✗", hw.log[end].note) && occursin("✓", hw.log[end].note)
+            hint(p); hw[1]; hw[2]
+            # restart: attempts, solved parts and the log are still there
+            hw = mk(); p = hw[1]
+            @test M.progress(p).attempts == 1 && :kind in M.progress(p).solved
+            @test count_of(hw, :start) == 2 && count_of(hw, :open) == 2 && count_of(hw, :hint) == 1
             @test occursin("solved", sh(check(p; fc=a.fc, Vout=a.Vout, phase=a.phase)))
             s = scores(hw)
             @test (s.attempted, s.solved, s.problems, s.percent) == (1, 1, 2, 50.0)
-            @test isempty(hw.outbox) && hw.reported == 2
-            for key in ("anumber", "problem", "seed", "time", "correct")
-                @test occursin("\"$key\":", sent[end])
-            end
             check(p; fc=3a.fc)
             @test M.progress(p).attempts == 2                           # already solved: no longer counted
             @test occursin("Solution", sh(solution(p)))
-            write(hw.file, "garbage [[")                                # a damaged file is set aside, not lost
+            @test occursin("Asked for a hint", sh(activity(hw)))
+            @test !occursin("homework-log", sh(s))                      # hidden from plain-text display
+            # the notebook carries the record: a lost or damaged progress file is recovered from it
+            write(joinpath(dir, "HW03.ipynb"), "{\"text\": \"" * sprint(show, MIME"text/markdown"(), s) * "\"}")
+            rm(hw.file)
+            @test M.progress(mk()[1]).attempts == 2
+            write(hw.file, "garbage [[")
             hw = @test_logs (:warn,) mk()
-            @test M.progress(hw[1]).attempts == 0 && isfile(hw.file * ".damaged")
+            @test M.progress(hw[1]).attempts == 2 && isfile(hw.file * ".damaged")
+            # someone else's notebook is not used
+            @test M.progress(homework("HW03", [:rc_filter]; anumber="A11111111", dir)[1]).attempts == 0
+        end
+
+        # Which cells count as the student's own calculations
+        @test M.own_work("R = 5u\"kΩ\"  # guess\nR/2") == M.own_work("R = 5u\"kΩ\"\n\n R/2") != ""
+        for c in ("p1 = hw[1]", "# Your work for problem 1", "check(p1;\n  fc = 3u\"Hz\",\n)", "hint(p1)", "q = practice(p1)", "scores(hw)", "activity(hw)", "p1",
+                  "ANUMBER = \"A1\"\nusing Microelectronics\nhw = homework(\"HW03\", [:a])")
+            @test M.own_work(c) == ""
+        end
+        @test M.own_work("fc = 1/(2π*R*C)\ncheck(p1; fc)") != ""
+
+        # The instructor's review: one student who worked, one notebook filled in at one go
+        mktempdir() do dir
+            t0 = DateTime(2027, 1, 25, 10); ids = [:rc_filter, :bode_extrapolation]
+            function student(anumber, minutes, work)
+                hw = homework("HW03", ids; anumber, dir=nothing); empty!(hw.log); t = t0
+                add(dt, w, id=:none, note="") = push!(hw.log, M.Event(t += Second(round(Int, 60dt)), w, id, note))
+                add(0, :start, :none, "jupyter")
+                for p in hw
+                    a = answers(p.problem)
+                    for i in 1:work; add(minutes / (work + 1), :work, :none, "$(p.number)$i"); end
+                    check(p; pairs(a)...); pop!(hw.log)
+                    add(minutes / (work + 1), :check, p.problem.id, "all ✓")
+                end
+                write(joinpath(dir, "$anumber.ipynb"), sprint(show, MIME"text/markdown"(), scores(hw)))
+            end
+            student("A00000001", 20, 4); student("A00000002", 0.1, 0)
+            write(joinpath(dir, "blank.ipynb"), "{}")
+            csv = joinpath(dir, "r.csv"); v = review_homework(dir; csv)
+            one(a) = only(r for r in v.rows if r.anumber == a)
+            @test isempty(one("A00000001").notes) && one("A00000001").cells == 8 && one("A00000001").minutes ≈ 40
+            @test length(one("A00000002").notes) == 2 && one("A00000002").percent == 100
+            @test occursin("no activity log", only(one("?").notes))
+            @test length(readlines(csv)) == 4
         end
         @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A00000000", dir=nothing)
         @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A123", dir=nothing)
-        @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A01234567", dir=nothing, server="http://example.edu")
         # Seeds must never change: a student's numbers depend on them
         @test homework_seed("A01234567", "HW03", :rc_filter) == 863346240
         @test length(unique(homework_seed("A0123456$i", "HW03", :rc_filter) for i in 0:9)) == 10

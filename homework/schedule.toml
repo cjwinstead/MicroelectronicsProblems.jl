@@ -7,10 +7,6 @@
 course = "Microelectronics"
 term = "S27"
 
-# Where submissions are reported. Leave empty to report nothing.
-# Must start with https://, for example "https://homework.example.edu/submit"
-server = ""
-
 [[homework]]
 name = "HW01"
 title = "Signal sources and amplifier models"

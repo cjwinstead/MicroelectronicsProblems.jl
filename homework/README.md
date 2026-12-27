@@ -13,8 +13,7 @@ julia --project=homework homework/build.jl
 1. **Release the package.** Students need MicroelectronicsProblems 0.2 from LEFT_registry.
 2. **Settle `term` and the homework names** in `schedule.toml`. They are part of every seed, so
    changing them later gives every student new numbers.
-3. **Decide about reporting.** Leave `server` empty to report nothing.
-4. Rebuild, then try one notebook with a made-up A-number such as `A99999999`.
+3. Rebuild, then try one notebook with a made-up A-number such as `A99999999`.
 
 Fixing a problem's text or tolerance in the package is safe during the term. Changing the order in
 which a problem draws its random values gives students new numbers for that problem.
@@ -36,44 +35,44 @@ seed = homework_seed("A01234567", "HW03", :rc_filter)
 solution(problem(:rc_filter; seed))
 ```
 
-## Receiving submissions
+## The activity log
 
-With `server` set, each new submission is sent as an HTTPS POST with this JSON:
+Each notebook logs the student's work, and students are told so in the introduction. The log has the
+local time of each of these events:
 
-```json
-{"anumber":"A01234567","term":"S27","homework":"HW03","problem":"rc_filter","number":1,
- "seed":863346240,"time":"2027-01-25T17:03:11Z","attempt":2,"parts_correct":4,"parts":4,
- "correct":true,"event":"e5074d9f29635e1e78d7f5d0"}
+- the notebook was started, or a problem was opened for the first time
+- a calculation was run (its text isn't logged, and running the same cell again doesn't count)
+- a hint, practice problem or solution was requested
+- an answer was checked: the values tried, and which were right
+
+`scores(hw)` shows calculations and minutes for each problem, and stores the whole log inside the
+notebook. `activity(hw)` shows the log as a table. The student has to run `scores(hw)` and then save
+the notebook, or the log isn't in the file they hand in.
+
+"Minutes" adds up the time between events. Pauses longer than 30 minutes count as breaks.
+Calculations can only be counted in Jupyter. Other front ends show "unknown".
+
+### Reviewing a folder of notebooks
+
+Unpack the notebooks students handed in (from Canvas, say) into a folder, then:
+
+```julia
+using MicroelectronicsProblems
+review_homework("HW03_submissions"; csv="HW03.csv")
 ```
 
-The answers themselves are not sent. If the student is offline, reports are saved and sent later.
-Any 2xx reply means "received". 400 or 422 means "never send this again". After anything else the
-notebook tries again later, so use `event` to ignore repeats.
+This gives one row per notebook with the score, first-try solutions, attempts, minutes, sessions,
+calculations and hints. The "worth a look" column mentions:
 
-`server/receiver.py` is a small receiver that needs only Python:
+- less than two minutes of work per solved problem
+- most problems solved with no calculation in the notebook beforehand
+- code that reads values out of the package
+- no log in the notebook, or a log that disagrees with the attempt counts
+- two notebooks with the same A-number
 
-```sh
-python3 receiver.py --db submissions.db --port 8080      # run it
-python3 receiver.py --db submissions.db --csv            # attempts, solved and points per student
-```
+**These are reasons to ask, not proof.** A student who works on paper and types the answers in at the
+end also has a short log. An AI tool that works slowly, or a student who copies answers at a normal
+pace, can look like ordinary work. A short conversation ("show me how you got problem 3") tells you
+more than the log can.
 
-It listens on 127.0.0.1 only. Let your web server handle HTTPS and pass requests on. For Apache:
-
-```apache
-ProxyPass        /homework/submit http://127.0.0.1:8080/
-ProxyPassReverse /homework/submit http://127.0.0.1:8080/
-```
-
-or nginx:
-
-```nginx
-location = /homework/submit {
-    client_max_body_size 4k;
-    proxy_pass http://127.0.0.1:8080/;
-}
-```
-
-Then set `server = "https://your.server/homework/submit"` in `schedule.toml` and rebuild.
-
-A-numbers with scores are student records. Check with your IT and records offices where they may be
-stored, before you turn this on.
+The CSV and the notebooks are student records, so store them accordingly.

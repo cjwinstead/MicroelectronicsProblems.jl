@@ -19,20 +19,21 @@ Each problem is reproducible from its seed: `problem(:depletion_width; seed=42)`
 """
 module MicroelectronicsProblems
 
-using Random, Markdown, Base64, Logging, Dates, SHA, TOML, Downloads
+using Random, Markdown, Base64, Logging, Dates, SHA, TOML
 using StableRNGs
 using Unitful
 using SchematicSVG
 
 export Problem, Numeric, Choice
 export topics, catalog, problem, practice, check, hint, solution, answers, netlist, figure, sigmoid_fet_subckt, tanh_pair_subckt
-export homework, Homework, HomeworkProblem, scores, homework_seed
+export homework, Homework, HomeworkProblem, scores, activity, homework_seed, review_homework
 export @u_str
 
 include("format.jl")
 include("materials.jl")
 include("core.jl")
 include("describe.jl")
+include("activity.jl")
 include("homework.jl")
 include("topics/amplifier_models.jl")
 include("topics/frequency_response.jl")
