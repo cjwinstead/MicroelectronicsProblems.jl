@@ -45,6 +45,40 @@ function check_cell(n, id)
     "check(p$n;\n" * join(("    $(rpad(k, w)) = missing,   # $(answer_note(a))" for (k, a) in ans), "\n") * "\n)"
 end
 
+# The packages the notebooks load, and the oldest versions that will do.
+const NEEDED = ["MicroelectronicsProblems" => v"0.2", "Microelectronics" => v"1.5"]
+const REGISTRY = ("LEFT_registry", "https://github.com/cjwinstead/LEFT_registry")
+
+# Runs before any package is loaded, so it uses only what comes with Julia.
+const PACKAGE_CELL = """
+# Checks for the course packages, and installs any that are missing or out of date.
+# This takes a moment when they are ready. Installing them can take 10 minutes or more.
+import Pkg
+VERSION >= v"1.10.10" || error("this course needs Julia 1.10.10 or later, and this is Julia \$VERSION")
+let needed = [$(join(("$(repr(n)) => $(repr(v))" for (n, v) in NEEDED), ", "))]
+    have = Dict(p.name => p.version for p in values(Pkg.dependencies()))
+    ready(name, oldest) = Base.find_package(name) !== nothing && something(get(have, name, nothing), v"0") >= oldest
+    todo = [name => oldest for (name, oldest) in needed if !ready(name, oldest)]
+    if isempty(todo)
+        println("The course packages are ready.")
+    else
+        println("Installing ", join(first.(todo), " and "), ". Please leave the notebook open until this finishes.")
+        loaded = any(m -> string(nameof(m)) in first.(todo), values(Base.loaded_modules))
+        try
+            registries = [r.name for r in Pkg.Registry.reachable_registries()]
+            "General" in registries || Pkg.Registry.add("General")
+            "$(REGISTRY[1])" in registries ? Pkg.Registry.update("$(REGISTRY[1])") :
+                Pkg.Registry.add(Pkg.RegistrySpec(url="$(REGISTRY[2])"))
+            Pkg.add([Pkg.PackageSpec(name=name, version="\$(v.major).\$(v.minor)") for (name, v) in todo])
+        catch
+            println("\\nThe installation didn't finish. Check your internet connection and run this cell again. ",
+                    "If it still fails, send your instructor the error message below.")
+            rethrow()
+        end
+        println("\\nThe course packages are ready.", loaded ? " Now restart the kernel, then run this cell again." : "")
+    end
+end"""
+
 daystr(d) = Dates.format(d, dateformat"E, U d")
 
 function build(h, conf)
@@ -62,10 +96,11 @@ function build(h, conf)
 
         ## How this works
 
-        1. In the next cell, replace `A00000000` with your own A-number, then run the cell. Your A-number sets the numbers in your problems, so they differ from everyone else's.
-        2. Run each problem's cell to see it. Use the work cell for your calculations, and add as many cells as you like.
-        3. Fill in the `check` cell by replacing each `missing`, then run it. You find out at once what is right, and you can try again as often as you need. You can do one part at a time.
-        4. At the end, run the last two cells, save the notebook, and hand it in.
+        1. Run the first code cell. It checks for the course packages and installs them if this computer doesn't have them.
+        2. In the cell after it, replace `A00000000` with your own A-number, then run that cell. Your A-number sets the numbers in your problems, so they differ from everyone else's.
+        3. Run each problem's cell to see it. Use the work cell for your calculations, and add as many cells as you like.
+        4. Fill in the `check` cell by replacing each `missing`, then run it. You find out at once what is right, and you can try again as often as you need. You can do one part at a time.
+        5. At the end, run the last two cells, save the notebook, and hand it in.
 
         Give answers **with units** when the cell says so, like `2.2u"kΩ"` or `15u"μA"`. Any matching unit works. To type Ω, enter `\\Omega` and press Tab; for μ, enter `\\mu` and press Tab. Pick options with a colon, like `:linear`.
 
@@ -73,6 +108,7 @@ function build(h, conf)
 
         **Your work is logged.** The point of these problems is the practice you get by working them, so this notebook records when you open each problem, run calculations, ask for hints and check answers. Your instructor sees that log when you hand the notebook in, and you can see it at the bottom. Wrong answers and hints don't lower your score. If you work on paper, that's fine: type your main calculations into the work cells too.
         """),
+        code("packages", PACKAGE_CELL),
         code("setup", """
         ANUMBER = "A00000000"      # replace this with your own A-number
 

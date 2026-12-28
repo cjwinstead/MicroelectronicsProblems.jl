@@ -39,7 +39,7 @@ function own_work(code)
     m === nothing || (c = c[1:prevind(c, m.offset)])
     c = replace(c, r"^\s*(\w+\s*=\s*)?(hw\[\d+\]|(hint|solution|practice|scores|activity|figure|netlist)\([^\n]*\))\s*;?\s*$"m => "",
                 r"^\s*(p\d+|q|hw)\s*;?\s*$"m => "", r"^\s*using [^\n]*$"m => "")
-    occursin(r"\bhomework\s*\(", c) ? "" : join(split(c), " ")
+    occursin(r"\bhomework\s*\(|\bPkg\.", c) ? "" : join(split(c), " ")
 end
 "Code that reads answers out of the package."
 const LOOKUP = r"\.problem\b|\.answers\b|\bhomework_seed\b|\bCATALOG\b"
@@ -110,7 +110,7 @@ showmin(m) = m < 1 ? "under 1" : string(round(Int, m))
 plural(n, s) = "$n $s$(n == 1 ? "" : "s")"
 function activity_line(events)
     t = totals(events)
-    "$(plural(t.sessions, "session")) on $(plural(t.days, "day")), $(showmin(t.minutes)) minutes of work, " *
+    "$(plural(t.sessions, "session")) on $(plural(t.days, "day")), $(t.minutes < 1 ? "under 1 minute" : plural(round(Int, t.minutes), "minute")) of work, " *
         (t.cells === missing ? "" : "$(plural(t.cells, "different calculation")), ") * "$(plural(t.hints, "hint")), $(plural(t.practice, "practice problem"))"
 end
 

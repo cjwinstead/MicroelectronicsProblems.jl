@@ -350,7 +350,7 @@ end
 
         # Which cells count as the student's own calculations
         @test M.own_work("R = 5u\"kΩ\"  # guess\nR/2") == M.own_work("R = 5u\"kΩ\"\n\n R/2") != ""
-        for c in ("p1 = hw[1]", "# Your work for problem 1", "check(p1;\n  fc = 3u\"Hz\",\n)", "hint(p1)", "q = practice(p1)", "scores(hw)", "activity(hw)", "p1",
+        for c in ("import Pkg\nPkg.add(\"Microelectronics\")", "p1 = hw[1]", "# Your work for problem 1", "check(p1;\n  fc = 3u\"Hz\",\n)", "hint(p1)", "q = practice(p1)", "scores(hw)", "activity(hw)", "p1",
                   "ANUMBER = \"A1\"\nusing Microelectronics\nhw = homework(\"HW03\", [:a])")
             @test M.own_work(c) == ""
         end

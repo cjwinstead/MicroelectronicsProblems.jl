@@ -10,7 +10,10 @@ julia --project=homework homework/build.jl
 
 ## Before the first notebook goes out
 
-1. **Release the package.** Students need MicroelectronicsProblems 0.2 from LEFT_registry.
+1. **Release the package.** The first cell of each notebook installs MicroelectronicsProblems 0.2
+   and Microelectronics from LEFT_registry, so 0.2 has to be registered there. Students need Julia
+   1.10.10 or later, and Jupyter with IJulia, before they can open a notebook. If a homework needs a
+   newer package, raise its version in `NEEDED` in `build.jl` and rebuild.
 2. **Settle `term` and the homework names** in `schedule.toml`. They are part of every seed, so
    changing them later gives every student new numbers.
 3. Rebuild, then try one notebook with a made-up A-number such as `A99999999`.
