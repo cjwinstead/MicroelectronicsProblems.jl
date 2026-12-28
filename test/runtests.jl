@@ -314,8 +314,8 @@ end
             hw = mk(); p = hw[1]; a = answers(p.problem)
             @test hw.anumber == "A01234567"
             @test_throws ArgumentError answers(p)                       # locked until solved
-            @test occursin("opens when", sh(solution(p)))
-            @test occursin("check(p1;", M.markdown(p)) && occursin("Schematic. ", M.markdown(p))
+            @test occursin("after you solve it", sh(solution(p)))
+            @test occursin("- `fc`: with units", M.markdown(p)) && occursin("pick one: `:lowpass` or `:highpass`", M.markdown(p)) && occursin("Schematic. ", M.markdown(p))
             # none of these count as attempts
             check(p; fc=missing); check(p; fc=5); check(p; nosuch=3); check(p; kind=:neither); check(p; fc=NaN * u"Hz")
             @test M.progress(p).attempts == 0 && count_of(hw, :check) == 0 && count_of(hw, :slip) == 4
@@ -359,8 +359,9 @@ end
         # The instructor's review: one student who worked, one notebook filled in at one go
         mktempdir() do dir
             t0 = DateTime(2027, 1, 25, 10); ids = [:rc_filter, :bode_extrapolation]
+            set = assignment("HW03"; term="S27", key=M.assignment_key("HW03", "S27", ids), problems=ids)
             function student(anumber, minutes, work)
-                hw = homework("HW03", ids; anumber, dir=nothing); empty!(hw.log); t = t0
+                hw = homework(set; anumber, dir=nothing); empty!(hw.log); t = t0
                 add(dt, w, id=:none, note="") = push!(hw.log, M.Event(t += Second(round(Int, 60dt)), w, id, note))
                 add(0, :start, :none, "jupyter")
                 for p in hw
@@ -371,24 +372,77 @@ end
                 end
                 write(joinpath(dir, "$anumber.ipynb"), sprint(show, MIME"text/markdown"(), scores(hw)))
             end
-            student("A00000001", 20, 4); student("A00000002", 0.1, 0)
+            student("A00000001", 20, 4); student("A00000002", 0.1, 0); student("A00000005", 20, 4)
             write(joinpath(dir, "blank.ipynb"), "{}")
+            # a notebook with an easier list of problems
+            write(joinpath(dir, "A00000003.ipynb"), sprint(show, MIME"text/markdown"(), scores(homework("HW03", ids[1:1]; anumber="A00000003", dir=nothing))))
+            # and one with an easier list and a matching key
+            easy = assignment("HW03"; term="S27", key=M.assignment_key("HW03", "S27", ids[1:1]), problems=ids[1:1])
+            write(joinpath(dir, "A00000004.ipynb"), sprint(show, MIME"text/markdown"(), scores(homework(easy; anumber="A00000004", dir=nothing))))
             csv = joinpath(dir, "r.csv"); v = review_homework(dir; csv)
             one(a) = only(r for r in v.rows if r.anumber == a)
             @test isempty(one("A00000001").notes) && one("A00000001").cells == 8 && one("A00000001").minutes ≈ 40
             @test length(one("A00000002").notes) == 2 && one("A00000002").percent == 100
             @test occursin("no activity log", only(one("?").notes))
-            @test length(readlines(csv)) == 4
+            @test any(contains("list of problems"), one("A00000003").notes)
+            @test one("A00000004").notes == ["the list of problems differs from the rest of the class"]
+            @test length(readlines(csv)) == 7
         end
         @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A00000000", dir=nothing)
         @test_throws ArgumentError homework("HW", [:rc_filter]; anumber="A123", dir=nothing)
         # Seeds must never change: a student's numbers depend on them
         @test homework_seed("A01234567", "HW03", :rc_filter) == 863346240
         @test length(unique(homework_seed("A0123456$i", "HW03", :rc_filter) for i in 0:9)) == 10
+        # A changed list of problems is caught
+        @test_throws "was changed" assignment("HW03"; term="S27", key=M.assignment_key("HW03", "S27", [:rc_filter]), problems=[:rc_filter, :clamp])
+        # Answer names in the homework don't clash with Julia's own names
+        toml = M.TOML.parsefile(joinpath(@__DIR__, "..", "homework", "schedule.toml"))
+        words = Symbol.(split("abstract baremodule begin break catch const continue do else elseif end export finally for function global if import in isa let local macro module mutable outer primitive quote return struct try type using where while"))
+        for h in toml["homework"], id in Symbol.(h["problems"]), (k, _) in problem(id; seed=1).answers
+            @test !(k in words) && !Base.isexported(Base, k)
+        end
         # Every student gets the same kinds of answers in the same units, so one notebook fits all
         for id in keys(CATALOG)
             kinds = unique([[(k, a isa Numeric ? unit(a.value) : a.options) for (k, a) in problem(id; seed).answers] for seed in 1:20])
             @test length(kinds) == 1
         end
+    end
+
+    @testset "one problem at a time" begin
+        M = MicroelectronicsProblems
+        W = Module(:Notebook); put(x) = Core.eval(W, x); val(n) = Base.invokelatest(getglobal, W, n)
+        put(:(ANUMBER = "A1"))
+        w = M.Workspace(W)
+        M.switch!(w, 1); put(:(R1 = 5)); put(:(par(a, b) = a * b / (a + b)))
+        M.switch!(w, 2)
+        @test val(:R1) isa M.VariableFromAnotherProblem && occursin("problem 1", string(val(:R1)))
+        @test_throws MethodError val(:R1) * 2
+        @test val(:ANUMBER) == "A1" && val(:par) isa Function       # shared by every problem
+        put(:(R1 = 7)); put(:(C = 1))
+        M.switch!(w, 1)
+        @test val(:R1) == 5 && val(:C) isa M.VariableFromAnotherProblem
+        M.switch!(w, 2)
+        @test val(:R1) == 7 && val(:C) == 1
+        M.switch!(w, 2)                                             # opening it again changes nothing
+        @test val(:R1) == 7
+    end
+
+    @testset "tidy units" begin
+        t = MicroelectronicsProblems.tidystring
+        I = 5u"V" / 2u"kΩ"
+        @test t(I) == "2.5 mA" && t(1u"V" / 1u"kΩ") == "1.0 mA"
+        @test t(uconvert(u"V", 500u"mV")) == "0.5 V"                # not 1//2 V
+        @test t(uconvert(u"μA", I)) == "2500.0 μA"                  # a unit the student chose stays
+        @test t(1.5u"kΩ" * 10u"nF") == "15.0 μs"
+        @test t(1 / (15.0u"μs")) == "66667.0 s⁻¹"                   # could be rad/s, so not called Hz
+        @test t(uconvert(u"kHz", 1 / (15.0u"μs"))) == "66.667 kHz"
+        @test t(1u"V" / 20u"mV") == "50.0"
+        @test t(2 * 100u"μA" / 0.2u"V") == "1.0 mS" && t(200u"μA/V^2") == "200 μA/V²"
+        @test t(0.1u"V" + 0.2u"V") == "0.3 V" && t(0u"V" / 1u"kΩ") == "0.0 A"
+        @test t(1e16u"cm^-3") == "1.0e16 cm⁻³" && t(3) == "3" && t("text") == "text"
+        @test tidy(I) == I && unit(tidy(I)) == u"mA"
+        @test !MicroelectronicsProblems.TIDY[]                      # Unitful's display is untouched until a notebook asks
+        r = @results I gain = I * 2u"kΩ" / 5u"mV"
+        @test occursin("| gain | 1000.0 |", sprint(show, MIME"text/markdown"(), r))
     end
 end

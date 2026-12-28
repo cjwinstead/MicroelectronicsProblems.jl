@@ -18,6 +18,35 @@ end
 Progress() = Progress(0, Set{Symbol}(), String[], "")
 
 """
+    Assignment
+
+The problems of one homework set, made by [`assignment`](@ref).
+"""
+struct Assignment
+    name::String
+    term::String
+    ids::Vector{Symbol}
+    key::String
+end
+assignment_key(name, term, ids) = bytes2hex(sha256("$term/$name/" * join(ids, ",")))[1:8]
+
+"""
+    assignment(name; term, key, problems)
+
+The problems of a homework set, as listed in a notebook's locked cell. `key` is computed from
+the rest when the notebook is built. If the list was changed since then, this stops with an
+explanation, so nobody works on the wrong problems by accident.
+"""
+function assignment(name::AbstractString; term, key, problems)
+    ids = collect(Symbol, problems)
+    key == assignment_key(name, term, ids) ||
+        error("The list of problems in this cell was changed. Put it back with Edit > Undo, or download a fresh copy of the notebook. " *
+              "Your progress is kept in a separate file, so it isn't lost.")
+    Assignment(name, term, ids, key)
+end
+Base.show(io::IO, a::Assignment) = print(io, "$(a.name): $(length(a.ids)) problems")
+
+"""
     Homework
 
 A student's homework set, made by [`homework`](@ref). `hw[1]` is its first problem and
@@ -31,6 +60,8 @@ mutable struct Homework
     progress::Dict{Symbol,Progress}
     file::Union{Nothing,String}   # where progress is saved
     log::Vector{Event}
+    key::String                   # from the Assignment ("" if there was none)
+    workspace::Any                # keeps each problem's variables apart (nothing outside Jupyter)
 end
 
 "One problem of a [`Homework`](@ref). It works with `check`, `hint`, `netlist`, `figure` and `practice`."
@@ -67,6 +98,7 @@ function homework_seed(anumber, name, id; term=DEFAULT_TERM)
 end
 
 """
+    homework(assignment; anumber, dir=pwd())
     homework(name, ids; anumber, term="S27", dir=pwd())
 
 Start (or resume) a homework set: `name` such as `"HW03"`, the catalog ids of its problems,
@@ -75,21 +107,33 @@ and the student's A-number, which sets the numbers in every problem.
 Progress and the activity log are saved in `dir`, so restarting the notebook and running it
 again keeps the score. If that file is missing, they are read back from the saved notebook.
 """
-function homework(name::AbstractString, ids; anumber, term=DEFAULT_TERM, dir=pwd())
+homework(a::Assignment; kw...) = homework(a.name, a.ids; term=a.term, key=a.key, kw...)
+function homework(name::AbstractString, ids; anumber, term=DEFAULT_TERM, dir=pwd(), key="")
     a = anumber_string(anumber)
     ids = collect(Symbol, ids)
     allunique(ids) || throw(ArgumentError("each problem can appear only once in a homework set"))
     file = dir === nothing ? nothing : joinpath(dir, "$name-progress-$a.toml")
-    hw = Homework(name, term, a, [], Dict(id => Progress() for id in ids), file, Event[])
+    hw = Homework(name, term, a, [], Dict(id => Progress() for id in ids), file, Event[], key, nothing)
     for (n, id) in enumerate(ids)
         push!(hw.problems, HomeworkProblem(problem(id; seed=homework_seed(a, name, id; term)), n, hw))
     end
     load_progress!(hw)
-    log!(hw, :start, :none, watch_cells!(hw) ? "jupyter" : "other")
+    jupyter = watch_cells!(hw)
+    if jupyter
+        # running this cell again keeps the variables that were put away
+        WORKSPACE[] === nothing && (WORKSPACE[] = Workspace(Main))
+        hw.workspace = WORKSPACE[]
+        show_tidy_units()
+    end
+    log!(hw, :start, :none, jupyter ? "jupyter" : "other")
     hw
 end
 
+const WORKSPACE = Ref{Any}(nothing)
+
 function Base.getindex(hw::Homework, n::Integer)
+    1 <= n <= length(hw) || throw(ArgumentError("this homework has problems 1 to $(length(hw))"))
+    hw.workspace === nothing || switch!(hw.workspace, Int(n))
     log!(hw, :open, hw.problems[n].problem.id; once=true)
     hw.problems[n]
 end
@@ -99,6 +143,7 @@ Base.iterate(hw::Homework, s=1) = iterate(hw.problems, s)
 # ───────── saved progress ─────────
 
 record(hw::Homework) = Dict{String,Any}("homework" => hw.name, "term" => hw.term, "anumber" => hw.anumber,
+    "key" => hw.key, "assigned" => [string(p.problem.id) for p in hw],
     "log" => eventstring.(hw.log),
     "problem" => Dict(string(p.problem.id) => Dict("attempts" => progress(p).attempts, "solved" => sort!(string.(collect(progress(p).solved))),
         "parts" => nparts(p), "tried" => progress(p).tried, "solved_at" => progress(p).solved_at) for p in hw))
@@ -218,8 +263,12 @@ function check(hp::HomeworkProblem; kw...)
     if issolved(hp)
         all(k in good for (k, _) in given) &&
             push!(lines, "\n**Problem $(hp.number) solved.**" * (isempty(p.comment) ? "" : " " * p.comment))
-        push!(lines, "\nThe worked solution is now open: `solution(p$(hp.number))`.")
+        push!(lines, "\nTo read the worked solution, run `solution(p$(hp.number))`.")
     else
+        w = hw.workspace
+        w === nothing || w.current == hp.number || all(k in good for (k, _) in given) || push!(lines, "\n**Check your variables:** " *
+            (w.current == 0 ? "no problem is open. " : "problem $(w.current) is open, so your variables belong to it. ") *
+            "To work on problem $(hp.number), first run its cell `p$(hp.number) = hw[$(hp.number)]` again.")
         push!(lines, "\nStill needed: " * join(("`$n`" for n in left), ", ") * ".")
     end
     push!(lines, "\n*Attempts: $(pr.attempts). Parts correct: $(length(pr.solved)) of $(nparts(hp)). Checked $(Dates.format(now(), dateformat"yyyy-mm-dd HH:MM")).*")
@@ -239,7 +288,7 @@ function solution(hp::HomeworkProblem)
         return solution(hp.problem)
     end
     n = hp.number
-    mdparse("The solution opens when every part is correct. If you are stuck, try `hint(p$n)`, or work a similar " *
+    mdparse("You can read the worked solution of problem $n here after you solve it. If you are stuck, try `hint(p$n)`, or work a similar " *
             "problem with different numbers: `q = practice(p$n)`, then `solution(q)`.")
 end
 function answers(hp::HomeworkProblem)
@@ -265,23 +314,22 @@ rename(hp::HomeworkProblem, s) = replace(s, r"\bp(?=[;)])" => "p$(hp.number)")
 
 # ───────── display ─────────
 
-answer_kind(a::Numeric) = a.value isa Quantity && unit(a.value) != NoUnits ? "with units, like `u\"$(unitcode(a.value))\"`" : "a plain number"
+answer_kind(a::Numeric) = a.value isa Quantity && unit(a.value) != NoUnits ? "with units, such as `1.0u\"$(unitcode(a.value))\"`" : "a plain number"
 "The unit of a value, as it is typed in a `u\"…\"` string."
 unitcode(v) = replace(string(unit(v)), " " => "*")
-answer_kind(a::Choice) = "one of " * optlist(a)
+answer_kind(a::Choice) = "pick one: " * join(("`:$o`" for o in a.options), ", ", " or ")
 howto(hp) = "Answers: " * join(("`$k` ($(answer_kind(a)))" for (k, a) in hp.problem.answers), "; ") * "."
 
 function markdown(hp::HomeworkProblem)
     p, n = hp.problem, hp.number
     io = IOBuffer()
-    println(io, "### Problem $n: ", p.title, "\n")
     println(io, rename(hp, p.statement), "\n")
     p.figure === nothing || println(io, figure_markdown(p.figure), "\n")
-    println(io, "- **Submit:** `", replace(asking(p), "check(p;" => "check(p$n;"), "`")
-    println(io, replace(howto(hp), "Answers:" => "- **Answers:**"; count=1))
-    p.netlist === nothing || println(io, "- **Simulate:** `netlist(p$n)` gives the circuit's SPICE netlist")
-    println(io, "- **Help:** `hint(p$n)` for one hint at a time, `practice(p$n)` for a similar problem with a worked solution")
-    issolved(hp) && print(io, "- **Status:** already solved ✅")
+    println(io, "**Answers to give**\n")
+    for (k, a) in p.answers
+        println(io, "- `$k`: ", answer_kind(a))
+    end
+    issolved(hp) && print(io, "\n**Already solved ✅**")
     String(take!(io))
 end
 Base.show(io::IO, ::MIME"text/markdown", hp::HomeworkProblem) = print(io, markdown(hp))
@@ -289,7 +337,7 @@ Base.show(io::IO, ::MIME"text/plain", hp::HomeworkProblem) = print(io, mdparse(m
 Base.show(io::IO, hp::HomeworkProblem) = print(io, "HomeworkProblem($(hp.homework.name) #$(hp.number), :$(hp.problem.id))")
 
 function Base.show(io::IO, ::MIME"text/markdown", hw::Homework)
-    print(io, "**$(hw.name)** for **$(hw.anumber)**: $(length(hw)) problems, numbered `p1` to `p$(length(hw))`.\n\n")
+    print(io, "**$(hw.name)** for **$(hw.anumber)**: $(length(hw)) problems.\n\n")
     hw.file === nothing || print(io, "- Your progress is saved in `$(basename(hw.file))`, in the same folder as this notebook.\n")
     print(io, "- The notebook keeps a log of your work: when you open problems, run calculations, ask for hints and submit answers. See it with `activity(hw)`.\n")
 end

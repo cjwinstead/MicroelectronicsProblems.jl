@@ -49,7 +49,7 @@ register!(:finite_gain, :opamp_circuits, "Closed-loop gain with finite open-loop
     (statement = """The $name amplifier below has \$R_1\$ = $(fmt(R1)) and \$R_2\$ = $(fmt(R2)), and its op amp has a low open-loop gain of A = $(A) V/V.
      Find the ideal gain \$G^*\$, the error coefficient ε, and the actual closed-loop gain G (signs matter).""",
      answers = (Gideal = Numeric(float(Gs); rtol=0.005, errors=inv ? [float(r) => "the inverting configuration's gain is negative.", 1.0 + r => "that's the non-inverting gain."] : [float(r) => "the non-inverting gain is 1 + \$R_2\$/\$R_1\$."]),
-                eps = Numeric(ε; rtol=0.003, errors=[A / (1 + A) => "that's for a voltage follower. The feedback divider matters: ε = A/(1 + A + \$R_2\$/\$R_1\$)."]),
+                epsilon = Numeric(ε; rtol=0.003, errors=[A / (1 + A) => "that's for a voltage follower. The feedback divider matters: ε = A/(1 + A + \$R_2\$/\$R_1\$)."]),
                 G = Numeric(G; rtol=0.004)),
      hints = [inv ? "\$G^*\$ = −\$R_2\$/\$R_1\$." : "\$G^*\$ = 1 + \$R_2\$/\$R_1\$.", "ε = A/(1 + A + \$R_2\$/\$R_1\$), the same for both configurations.", "G = \$G^*\$ε."],
      solution = """\$G^*\$ = $(vv(Gs)); ε = $(A)/(1 + $(A) + $(r)) = $(fmtnum(ε, 4)); G = \$G^*\$ε = $(fmtnum(G, 4)) V/V.""",
@@ -65,7 +65,7 @@ register!(:gain_correction, :opamp_circuits, "Correct a gain error with the feed
     (statement = """You need a closed-loop gain of exactly G = $(inv ? "−" : "+")$(g) V/V from $(inv ? "an" : "a") $name amplifier with \$R_1\$ = $(fmt(R1; sig=4)), but the op amp's open-loop
      gain is only A = $(A) V/V. First, if \$R_2\$ is chosen with the ideal formula, by what percentage does the gain fall short? Then find the value of \$R_2\$ that
      makes the actual gain exact.""",
-     answers = (error = Numeric(err; rtol=0.03, errors=[err / 100 => "give it in percent."]),
+     answers = (percent_low = Numeric(err; rtol=0.03, errors=[err / 100 => "give it in percent."]),
                 R2 = Numeric(R2; rtol=0.002, errors=[uconvert(u"kΩ", r0 * R1) => "that's the ideal formula, which leaves the gain too small."])),
      hints = ["The shortfall is 1 − ε, with ε = A/(1 + A + \$R_2\$/\$R_1\$).",
               "Write x = \$R_2\$/\$R_1\$. Solve $(inv ? "x" : "(1 + x)")·A/(1 + A + x) = $(g) for x."],
@@ -131,7 +131,7 @@ register!(:follower_buffer, :opamp_circuits, "Buffer a high-resistance source") 
      directly. Then a voltage follower is placed between them; its op amp has open-loop gain A = $(A) V/V, infinite input resistance and zero output resistance.
      Find the load voltage now, and the error of the buffered voltage relative to $(fmt(Vs)), in percent.""",
      answers = (direct = Numeric(direct; rtol=0.02), buffered = Numeric(buf; rtol=0.0004, errors=[Vs => "that's the ideal op amp. Include the finite gain: ε = A/(1 + A)."]),
-                error = Numeric(100 / (1 + A); rtol=0.05)),
+                percent_error = Numeric(100 / (1 + A); rtol=0.05)),
      hints = ["Directly: a voltage divider.", "The follower's input draws no current, so its input is the full open-circuit voltage.", "A follower's gain is A/(1 + A)."],
      solution = """Directly: $(fmt(Vs)) × \$R_L\$/(\$R_L\$ + \$R_{sig}\$) = $(fmt(direct)). Buffered: $(fmt(Vs)) × $(A)/$(A + 1) = $(fmt(buf; sig=5)), an error of $(fmtnum(100 / (1 + A)))%.""",
      comment = "A gain of 1 can be the most valuable gain of all: the follower's job is to change resistances, not voltages.")

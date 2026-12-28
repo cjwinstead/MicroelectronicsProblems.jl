@@ -22,19 +22,23 @@ module MicroelectronicsProblems
 using Random, Markdown, Base64, Logging, Dates, SHA, TOML
 using StableRNGs
 using Unitful
+using Unitful: NoDims
 using SchematicSVG
 
 export Problem, Numeric, Choice
 export topics, catalog, problem, practice, check, hint, solution, answers, netlist, figure, sigmoid_fet_subckt, tanh_pair_subckt
 export homework, Homework, HomeworkProblem, scores, activity, homework_seed, review_homework
-export @u_str
+export assignment, tidy, @results
+export @u_str, uconvert, ustrip, unit
 
 include("format.jl")
+include("units.jl")
 include("materials.jl")
 include("core.jl")
 include("describe.jl")
 include("activity.jl")
 include("homework.jl")
+include("workspace.jl")
 include("topics/amplifier_models.jl")
 include("topics/frequency_response.jl")
 include("topics/carriers.jl")

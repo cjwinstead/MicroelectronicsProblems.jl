@@ -75,6 +75,29 @@ register!(:mosfet_small_signal, :mosfet_circuits, "Small-signal parameters of a 
      comment = "Intrinsic gain is the most a single transistor can give. It also equals 2/(λ\$V_{OV}\$): small overdrive, large gain.")
 end
 
+register!(:parameters_from_data, :mosfet_circuits, "Find a MOSFET's parameters from measurements") do rng
+    k = pick(rng, [200, 300, 400, 500, 600, 800]); Vt = pick(rng, [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]); λ = pick(rng, [0.03, 0.05, 0.08, 0.1])
+    g1 = round(Vt + pick(rng, [0.3, 0.35, 0.4]); digits=2); g2 = round(g1 + pick(rng, [0.3, 0.4, 0.5]); digits=2); d1 = pick(rng, [1.5, 2.0]); d2 = pick(rng, [3.5, 4.0, 5.0])
+    i(g, d) = round(k / 2 * (g - Vt)^2 * (1 + λ * d); sigdigits=4)          # μA
+    a, b, c = i(g1, d1), i(g2, d1), i(g2, d2)
+    s = sqrt(b / a); vt = (s * g1 - g2) / (s - 1); r = c / b; lam = (r - 1) / (d2 - r * d1); kk = 2b / ((g2 - vt)^2 * (1 + lam * d1)); k0 = 2b / (g2 - vt)^2
+    (statement = """An NMOS transistor was measured at three operating points, all in saturation:
+
+     | Point | \$V_{GS}\$ (V) | \$V_{DS}\$ (V) | \$I_D\$ (μA) |
+     |:--|--:|--:|--:|
+     | A | $(g1) | $(d1) | $(a) |
+     | B | $(g2) | $(d1) | $(b) |
+     | C | $(g2) | $(d2) | $(c) |
+
+     Assume \$I_D\$ = ½k(\$V_{GS}\$ − \$V_{th}\$)²(1 + λ\$V_{DS}\$). Find the threshold voltage \$V_{th}\$, the channel-length modulation parameter λ, and k.""",
+     answers = (Vth = Numeric(V(vt); rtol=0.0, atol=0.01u"V"), lambda = Numeric(lam * u"V^-1"; rtol=0.05), k = Numeric(kk * u"μA/V^2"; rtol=0.02, errors=[k0 * u"μA/V^2" => "include the factor (1 + λ\$V_{DS}\$)."])),
+     hints = ["Compare A with B: they have the same \$V_{DS}\$, so λ cancels in the ratio of the currents. Take the square root: √(\$I_B\$/\$I_A\$) = (\$V_{GS,B}\$ − \$V_{th}\$)/(\$V_{GS,A}\$ − \$V_{th}\$).",
+              "Compare B with C: they have the same \$V_{GS}\$, so \$I_C\$/\$I_B\$ = (1 + λ\$V_{DS,C}\$)/(1 + λ\$V_{DS,B}\$).", "Then put any one point into the full equation to get k."],
+     solution = """√(\$I_B\$/\$I_A\$) = $(fmtnum(s, 4)), so \$V_{th}\$ = ($(fmtnum(s, 4)) × $(g1) − $(g2))/($(fmtnum(s, 4)) − 1) = $(fmtnum(vt)) V. \$I_C\$/\$I_B\$ = $(fmtnum(r, 4)), so λ = ($(fmtnum(r, 4)) − 1)/($(d2) − $(fmtnum(r, 4)) × $(d1)) = $(fmtnum(lam)) V⁻¹.
+     Point B then gives k = 2\$I_B\$/((\$V_{GS}\$ − \$V_{th}\$)²(1 + λ\$V_{DS}\$)) = $(fmtnum(kk)) μA/V².""",
+     comment = "Change one thing at a time, and each ratio of measurements isolates one parameter. This is how you will characterize real transistors in the lab.")
+end
+
 register!(:pass_transistor, :mosfet_circuits, "Pull-up and pull-down with one transistor") do rng
     VDD = pick(rng, [1.8, 2.5, 3.3, 5.0]); Vt = pick(rng, [0.4, 0.5, 0.6, 0.7]); n = rand(rng, Bool); k = pick(rng, [100, 200, 500]) * u"μA/V^2"; C = pick(rng, [10, 20, 50, 100]) * u"fF"
     up = pick(rng, [true, true, false]); up = n ? up : !up                    # favor the degraded case

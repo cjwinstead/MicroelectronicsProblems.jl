@@ -82,6 +82,14 @@ randomized. Constants follow that bank: nᵢ = 1.5 × 10¹⁰ cm⁻³, U_T = 26 
 K_n = 590 μA/V², V_th = 0.43 V, λ = 0.06 V⁻¹ (all in `src/materials.jl`; every problem
 states the values it uses).
 
+## Units in results
+
+In a homework notebook, results are shown in ordinary electrical units, as decimals with five
+significant digits: `5u"V"/2u"kΩ"` shows as `2.5 mA`, and `1u"V"/2` as `0.5 V`. Values keep their full
+precision. A unit chosen with `|>` stays. Elsewhere, `tidy(x)` does the conversion, and
+`MicroelectronicsProblems.show_tidy_units()` turns on the display. `@results I Vout gain=Vout/Vin` shows
+several values as a table.
+
 ## Graded homework
 
 `homework("HW03", [:rc_filter, :bode_extrapolation]; anumber="A01234567")` makes a set of problems

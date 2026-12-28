@@ -47,12 +47,16 @@ const VAMP_ART = """
 const GMAMP_ART = """
   +--RSIG---*--@in        +----*-----+
   |         |             |    |     |
+  |         |             |    |   ~iout
+  |         |             |    |     |
  Vsig       RIN           G1^  ROUT  RL
   |         |             |    |     |
  gnd       gnd           gnd  gnd   gnd
 """
 const RMAMP_ART = """
   +----*----+          +--ROUT---*--@out
+  |    |    |          |         |
+  |    |   ~iin        |         |
   |    |    |          |         |
  Isig^ RSIG RIN        H1        RL
   |    |    |          |         |
@@ -61,12 +65,16 @@ const RMAMP_ART = """
 const IAMP_ART = """
   +----*----+          +----*-----+
   |    |    |          |    |     |
+  |    |   ~iin        |    |   ~iout
+  |    |    |          |    |     |
  Isig^ RSIG RIN        F1^  ROUT  RL
   |    |    |          |    |     |
  gnd  gnd  gnd        gnd  gnd   gnd
 """
+# the voltages and currents that the problems refer to
+const MODEL_NAMES = Dict("in" => raw"$v_{in}$", "out" => raw"$v_{out}$", "iin" => raw"$i_{in}$", "iout" => raw"$i_{out}$")
 ampfig(art, labels, names) = with_logger(NullLogger()) do
-    ascii_schematic(art; elements=Dict(k => label(v) for (k, v) in labels), labels=names)
+    ascii_schematic(art; elements=Dict(k => label(v) for (k, v) in labels), labels=merge(MODEL_NAMES, names))
 end
 
 register!(:voltage_amp_coupling, :amplifier_models, "Voltage amplifier with source and load") do rng
@@ -158,7 +166,7 @@ register!(:amplifier_selection, :amplifier_models, "Which amplifier type?") do r
     (statement = """A sensor with an internal resistance of $(fmt(Rsig)) must drive a load of $(fmt(RL)) through an amplifier whose \$R_{in}\$ and
      \$R_{out}\$ can be made anywhere from 100 Ω to 5 kΩ. Which amplifier model couples the signal best: `:voltage`,
      `:current`, `:transconductance` or `:transresistance`? For that type, should \$R_{in}\$ and \$R_{out}\$ be `:large` or `:small`?""",
-     answers = (type = Choice(typ, [:voltage, :current, :transconductance, :transresistance]),
+     answers = (amplifier = Choice(typ, [:voltage, :current, :transconductance, :transresistance]),
                 Rin = Choice(hiS ? :small : :large, [:large, :small]),
                 Rout = Choice(hiL ? :small : :large, [:large, :small])),
      hints = ["A source with a *large* internal resistance behaves like a current source; with a *small* one, like a voltage source.",

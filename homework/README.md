@@ -11,15 +11,29 @@ julia --project=homework homework/build.jl
 ## Before the first notebook goes out
 
 1. **Release the package.** The first cell of each notebook installs MicroelectronicsProblems
-   (0.3 or later) and Microelectronics from LEFT_registry, so the release has to be registered there. Students need Julia
+   (0.3.1 or later) from LEFT_registry, so the release has to be registered there. The homework
+   doesn't need Microelectronics. Students need Julia
    1.10.10 or later, and Jupyter with IJulia, before they can open a notebook. If a homework needs a
    newer package, raise its version in `NEEDED` in `build.jl` and rebuild.
 2. **Settle `term` and the homework names** in `schedule.toml`. They are part of every seed, so
    changing them later gives every student new numbers.
-3. Rebuild, then try one notebook with a made-up A-number such as `A99999999`.
+3. **Publish the web edition of the textbook,** with `make publish` in the textbook folder. The reading
+   lists and instructions link to the address in `book`, at the top of `schedule.toml`. If it is empty
+   there are no links.
+4. Rebuild, then try one notebook with a made-up A-number such as `A99999999`.
 
 Fixing a problem's text or tolerance in the package is safe during the term. Changing the order in
 which a problem draws its random values gives students new numbers for that problem.
+
+## What students can change
+
+The instructions, the list of problems and the score cells are locked: Jupyter won't edit or delete
+them. Other editors may ignore the lock, so the list also has a key. If the list was changed, the
+cell stops with an explanation, and `review_homework` points out a list that doesn't fit its key or
+differs from the rest of the class.
+
+Each problem keeps its own variables. Running `p2 = hw[2]` puts away the variables of the problem
+before, and brings back the ones that problem 2 had. Functions are shared by all problems.
 
 ## How scoring works
 
@@ -72,6 +86,7 @@ calculations and hints. The "worth a look" column mentions:
 - code that reads values out of the package
 - no log in the notebook, or a log that disagrees with the attempt counts
 - two notebooks with the same A-number
+- a changed list of problems
 
 **These are reasons to ask, not proof.** A student who works on paper and types the answers in at the
 end also has a short log. An AI tool that works slowly, or a student who copies answers at a normal

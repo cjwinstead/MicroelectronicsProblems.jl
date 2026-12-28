@@ -16,7 +16,7 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [compat]
-Microelectronics = "1.5"
+Microelectronics = "1.5, 2"
 SchematicSVG = "0.14, 0.15"
 StableRNGs = "1"
 Unitful = "1"

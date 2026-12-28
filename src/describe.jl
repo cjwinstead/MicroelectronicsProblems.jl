@@ -14,6 +14,10 @@ function describe(fig)
         clean(s) = replace(SchematicSVG.plaintext(s), r"[\[\]()\n\"]" => " ") |> strip
         parts = String[]
         for d in fig.items
+            if d isa SchematicSVG.Current
+                into = arrow_target(fig, d)
+                into === nothing || push!(parts, "current $(clean(d.label)) flows into $into")
+            end
             d isa SchematicSVG.Device || continue
             ns = node.(SchematicSVG.devicepins(d))
             note = clean(d.note)
@@ -21,6 +25,8 @@ function describe(fig)
             if d isa SchematicSVG.Bipole
                 d.kind in (:open, :box, :short) && continue
                 w = get(KIND_WORDS, d.kind, "part")
+                gain = d.kind in (:cV, :cI) ? clean(replace(d.label, r"}(?=[A-Za-z])" => "} times ")) : ""
+                isempty(gain) || gain == d.name || (val *= " of value $gain,")
                 conn = d.kind == :D ? "from $(ns[1]) (anode) to $(ns[2]) (cathode)" :
                        d.kind in (:V, :sV, :cV) ? "with + at $(ns[1]) and − at $(ns[2])" :
                        d.kind in (:I, :sI, :cI) ? "pushing current from $(ns[1]) to $(ns[2])" : "from $(ns[1]) to $(ns[2])"
@@ -38,4 +44,19 @@ function describe(fig)
     catch
         "Schematic"
     end
+end
+
+"The part that a current arrow points into: the first one in line with it."
+function arrow_target(fig, c)
+    dx, dy = sign(c.b.x - c.a.x), sign(c.b.y - c.a.y)
+    best, dist = nothing, Inf
+    for d in fig.items
+        d isa SchematicSVG.Bipole || continue
+        for p in SchematicSVG.devicepins(d)
+            along = (p.x - c.b.x) * dx + (p.y - c.b.y) * dy
+            aside = abs((p.x - c.b.x) * dy) + abs((p.y - c.b.y) * dx)
+            aside < 1e-6 && -1e-6 < along < dist && ((best, dist) = (d.name, along))
+        end
+    end
+    best
 end

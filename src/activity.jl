@@ -39,7 +39,7 @@ function own_work(code)
     m === nothing || (c = c[1:prevind(c, m.offset)])
     c = replace(c, r"^\s*(\w+\s*=\s*)?(hw\[\d+\]|(hint|solution|practice|scores|activity|figure|netlist)\([^\n]*\))\s*;?\s*$"m => "",
                 r"^\s*(p\d+|q|hw)\s*;?\s*$"m => "", r"^\s*using [^\n]*$"m => "")
-    occursin(r"\bhomework\s*\(|\bPkg\.", c) ? "" : join(split(c), " ")
+    occursin(r"\b(homework|assignment)\s*\(|\bPkg\.", c) ? "" : join(split(c), " ")
 end
 "Code that reads answers out of the package."
 const LOOKUP = r"\.problem\b|\.answers\b|\bhomework_seed\b|\bCATALOG\b"
@@ -223,6 +223,8 @@ function review_record(file, d)
     end
     t.lookups > 0 && push!(notes, "code that reads values out of the package")
     any(id -> probs[id]["attempts"] != length(checks(id)), keys(probs)) && push!(notes, "the log and the attempt counts disagree")
+    ids = get(d, "assigned", String[])
+    get(d, "key", "") == assignment_key(d["homework"], get(d, "term", ""), ids) || push!(notes, "the list of problems isn't the one in the original notebook")
     pct = isempty(probs) ? 0.0 : 100 * sum(length(p["solved"]) / max(get(p, "parts", 1), 1) for p in values(probs)) / length(probs)
     ReviewRow(file, d["anumber"], d["homework"], pct, k, length(probs), sum(p["attempts"] for p in values(probs); init=0), first_try,
               t.minutes, t.sessions, t.cells, t.hints, notes)
@@ -241,7 +243,7 @@ the answers in at the end also has a short log.
 """
 function review_homework(folder; csv=nothing)
     isdir(folder) || throw(ArgumentError("there is no folder \"$folder\""))
-    rows = ReviewRow[]
+    rows = ReviewRow[]; keyof = Dict{String,String}()
     for (dir, _, files) in walkdir(folder), f in sort(files)
         (endswith(f, ".ipynb") && !occursin(".ipynb_checkpoints", dir)) || continue
         path = joinpath(dir, f); name = relpath(path, folder)
@@ -251,10 +253,21 @@ function review_homework(folder; csv=nothing)
         catch
             nothing
         end
+        row === nothing || (keyof[name] = get(last(rec), "key", ""))
         push!(rows, row === nothing ? ReviewRow(name, "?", "?", 0.0, 0, 0, 0, 0, 0.0, 0, missing, 0, ["no activity log: the score cell wasn't run, or the notebook wasn't saved afterwards"]) : row)
     end
     for r in rows
         r.anumber != "?" && count(x -> (x.anumber, x.homework) == (r.anumber, r.homework), rows) > 1 && push!(r.notes, "more than one notebook with this A-number")
+    end
+    # someone who changes the list of problems and its key together still differs from the class
+    for name in unique(r.homework for r in rows if haskey(keyof, r.file))
+        these = [r for r in rows if r.homework == name && haskey(keyof, r.file)]
+        n(k) = count(r -> keyof[r.file] == k, these)
+        usual = argmax(n, sort!(unique(keyof[r.file] for r in these)))
+        2n(usual) > length(these) || continue
+        for r in these
+            keyof[r.file] == usual || any(contains("list of problems"), r.notes) || push!(r.notes, "the list of problems differs from the rest of the class")
+        end
     end
     sort!(rows; by=r -> (r.homework, r.anumber, r.file))
     csv === nothing || write_csv(csv, rows)

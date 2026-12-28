@@ -87,7 +87,7 @@ register!(:extrinsic, :carriers, "Donors or acceptors?") do rng
     (statement = """A piece of single-crystal Si is doped with $dop (it has
      $(donor ? 5 : 3) valence electrons) at a concentration of $(fmt(N)). What is the
      concentration of mobile **$carrier** in this material? $(ni_note()).""",
-     answers = (type = Choice(donor ? :n : :p, [:n, :p]; explain=Dict(donor ? :p => "$dop has 5 valence electrons: one more than Si, so it donates an electron." :
+     answers = (doping = Choice(donor ? :n : :p, [:n, :p]; explain=Dict(donor ? :p => "$dop has 5 valence electrons: one more than Si, so it donates an electron." :
                                                                           :n => "$dop has 3 valence electrons: one fewer than Si, so it accepts an electron.")),
                 conc = Numeric(val; rtol=0.05, errors=[(val == maj ? mino : maj) => "that is the concentration of the other carrier type."])),
      hints = ["Si has 4 valence electrons. A dopant with 5 is a donor; with 3, an acceptor.",
