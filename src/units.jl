@@ -54,25 +54,42 @@ end
 
 "A tidy result as text, with floating-point numbers rounded to five significant digits."
 function tidystring(x)
-    y = tidy(x)
     num(v) = v isa AbstractFloat ? string(round(v; sigdigits=5)) : string(v)
+    num(v::Complex) = string(complex(round(float(real(v)); sigdigits=5), round(float(imag(v)); sigdigits=5)))
+    if x isa Quantity && ustrip(x) isa Complex && unit(x) isa Unitful.FreeUnits
+        u = unit(tidy(abs(x)))                                  # the unit that suits its magnitude
+        z = num(ustrip(uconvert(u, float(x))))
+        return u == NoUnits ? z : "($z) $(unitstr(u))"
+    end
+    y = tidy(x)
     y isa Quantity || return y isa Number ? num(y) : string(y)
     isreal_quantity(y) || return string(y)
     unit(y) == NoUnits ? num(ustrip(y)) : num(ustrip(y)) * " " * unitstr(unit(y))
 end
 
 const TIDY = Ref(false)
+const TIDY_DEFINED = Ref(false)
 """
-Show quantities tidily from now on. A homework notebook does this when it starts. Until
-then, loading this package leaves Unitful's display alone.
+    show_tidy_units(on=true)
+
+Show quantities in standard electrical units from now on, as [`tidy`](@ref) does:
+`5u"V" / 2u"kΩ"` shows as `2.5 mA`. Homework notebooks turn this on when they start.
+`show_tidy_units(false)` goes back to Unitful's own display. Only the display changes, not
+the values, and loading this package alone changes nothing.
 """
-function show_tidy_units()
-    TIDY[] && return
-    TIDY[] = true
+function show_tidy_units(on::Bool=true)
+    TIDY[] = on
+    (!on || TIDY_DEFINED[]) && return
+    TIDY_DEFINED[] = true
     @eval begin
-        const TidyReal = Union{AbstractFloat,Integer,Rational}
-        Base.show(io::IO, x::Quantity{<:TidyReal}) = print(io, tidystring(x))
-        Base.show(io::IO, ::MIME"text/plain", x::Quantity{<:TidyReal}) = print(io, tidystring(x))
+        const TidyNumber = Union{AbstractFloat,Integer,Rational,Complex}
+        Base.show(io::IO, x::Quantity{<:TidyNumber}) =
+            TIDY[] ? print(io, tidystring(x)) : invoke(show, Tuple{IO,Quantity}, io, x)
+        Base.show(io::IO, m::MIME"text/plain", x::Quantity{<:TidyNumber}) =
+            TIDY[] ? print(io, tidystring(x)) : invoke(show, Tuple{IO,MIME"text/plain",Quantity}, io, m, x)
+        # "3-element Vector" above a list of quantities, without the long type
+        Base.summary(io::IO, v::Vector{<:Quantity{<:TidyNumber}}) =
+            TIDY[] ? print(io, length(v), "-element Vector") : invoke(summary, Tuple{IO,AbstractArray}, io, v)
     end
     nothing
 end

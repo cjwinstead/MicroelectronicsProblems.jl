@@ -28,7 +28,7 @@ using SchematicSVG
 export Problem, Numeric, Choice
 export topics, catalog, problem, practice, check, hint, solution, answers, netlist, figure, sigmoid_fet_subckt, tanh_pair_subckt
 export homework, Homework, HomeworkProblem, scores, activity, homework_seed, review_homework
-export assignment, tidy, @results
+export assignment, tidy, show_tidy_units, @results
 export @u_str, uconvert, ustrip, unit
 
 include("format.jl")

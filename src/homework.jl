@@ -98,17 +98,20 @@ function homework_seed(anumber, name, id; term=DEFAULT_TERM)
 end
 
 """
-    homework(assignment; anumber, dir=pwd())
-    homework(name, ids; anumber, term="S27", dir=pwd())
+    homework(assignment; anumber, dir=pwd(), tidy_units=true)
+    homework(name, ids; anumber, term="S27", dir=pwd(), tidy_units=true)
 
 Start (or resume) a homework set: `name` such as `"HW03"`, the catalog ids of its problems,
 and the student's A-number, which sets the numbers in every problem.
 
 Progress and the activity log are saved in `dir`, so restarting the notebook and running it
 again keeps the score. If that file is missing, they are read back from the saved notebook.
+
+In a notebook, results are shown in standard electrical units (see [`show_tidy_units`](@ref)),
+unless `tidy_units=false`.
 """
 homework(a::Assignment; kw...) = homework(a.name, a.ids; term=a.term, key=a.key, kw...)
-function homework(name::AbstractString, ids; anumber, term=DEFAULT_TERM, dir=pwd(), key="")
+function homework(name::AbstractString, ids; anumber, term=DEFAULT_TERM, dir=pwd(), key="", tidy_units=true)
     a = anumber_string(anumber)
     ids = collect(Symbol, ids)
     allunique(ids) || throw(ArgumentError("each problem can appear only once in a homework set"))
@@ -123,7 +126,7 @@ function homework(name::AbstractString, ids; anumber, term=DEFAULT_TERM, dir=pwd
         # running this cell again keeps the variables that were put away
         WORKSPACE[] === nothing && (WORKSPACE[] = Workspace(Main))
         hw.workspace = WORKSPACE[]
-        show_tidy_units()
+        show_tidy_units(tidy_units)
     end
     log!(hw, :start, :none, jupyter ? "jupyter" : "other")
     hw

@@ -87,7 +87,8 @@ states the values it uses).
 In a homework notebook, results are shown in ordinary electrical units, as decimals with five
 significant digits: `5u"V"/2u"kΩ"` shows as `2.5 mA`, and `1u"V"/2` as `0.5 V`. Values keep their full
 precision. A unit chosen with `|>` stays. Elsewhere, `tidy(x)` does the conversion, and
-`MicroelectronicsProblems.show_tidy_units()` turns on the display. `@results I Vout gain=Vout/Vin` shows
+`show_tidy_units()` turns on the display and `show_tidy_units(false)` turns it off. For an exercise
+about units themselves, `homework(ASSIGNMENT; anumber=ANUMBER, tidy_units=false)` leaves it off. `@results I Vout gain=Vout/Vin` shows
 several values as a table.
 
 ## Graded homework

@@ -442,6 +442,16 @@ end
         @test t(1e16u"cm^-3") == "1.0e16 cm⁻³" && t(3) == "3" && t("text") == "text"
         @test tidy(I) == I && unit(tidy(I)) == u"mA"
         @test !MicroelectronicsProblems.TIDY[]                      # Unitful's display is untouched until a notebook asks
+        z = (3 + 4im) * 1u"V" / 2u"kΩ"
+        @test t(z) == "(1.5 + 2.0im) mA" && t((1 + 2im) * 1u"V" / 1u"mV") == "1000.0 + 2000.0im"
+        # turning the display on and off
+        plain(x) = Base.invokelatest(repr, MIME"text/plain"(), x)
+        before = plain.((I, z, [I, I]))
+        show_tidy_units()
+        @test plain(I) == "2.5 mA" && Base.invokelatest(string, I) == "2.5 mA"
+        @test plain([I, 2I]) == "2-element Vector:\n 2.5 mA\n 5.0 mA"
+        show_tidy_units(false)
+        @test plain.((I, z, [I, I])) == before
         r = @results I gain = I * 2u"kΩ" / 5u"mV"
         @test occursin("| gain | 1000.0 |", sprint(show, MIME"text/markdown"(), r))
     end
