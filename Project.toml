@@ -1,7 +1,7 @@
 name = "MicroelectronicsProblems"
 uuid = "5d1e9c3a-8a51-4f86-9b0a-2c47e3b1f6d2"
 authors = ["Chris Winstead"]
-version = "0.3.0"
+version = "0.3.1-DEV"
 
 [deps]
 Base64 = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"
