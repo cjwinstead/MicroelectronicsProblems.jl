@@ -46,7 +46,7 @@ function check_cell(n, id)
 end
 
 # The packages the notebooks load, and the oldest versions that will do.
-const NEEDED = ["MicroelectronicsProblems" => v"0.2", "Microelectronics" => v"1.5"]
+const NEEDED = ["MicroelectronicsProblems" => v"0.3", "Microelectronics" => v"1.5"]
 const REGISTRY = ("LEFT_registry", "https://github.com/cjwinstead/LEFT_registry")
 
 # Runs before any package is loaded, so it uses only what comes with Julia.
@@ -69,7 +69,7 @@ let needed = [$(join(("$(repr(n)) => $(repr(v))" for (n, v) in NEEDED), ", "))]
             "General" in registries || Pkg.Registry.add("General")
             "$(REGISTRY[1])" in registries ? Pkg.Registry.update("$(REGISTRY[1])") :
                 Pkg.Registry.add(Pkg.RegistrySpec(url="$(REGISTRY[2])"))
-            Pkg.add([Pkg.PackageSpec(name=name, version="\$(v.major).\$(v.minor)") for (name, v) in todo])
+            Pkg.add([Pkg.PackageSpec(name=name, version="\$(v.major).\$(v.minor)-\$(v.major)") for (name, v) in todo])
         catch
             println("\\nThe installation didn't finish. Check your internet connection and run this cell again. ",
                     "If it still fails, send your instructor the error message below.")
