@@ -42,7 +42,8 @@ const Answer = Union{Numeric,Choice}
 One generated problem: an `id` and `topic`, the `seed` that reproduces it, a `title`, the
 `statement` (Markdown), the expected `answers` (name => [`Numeric`](@ref) or
 [`Choice`](@ref)), `hints` (shown one at a time by [`hint`](@ref)), a worked `solution`,
-an optional `figure` (a SchematicSVG schematic), an optional SPICE `netlist` for
+an optional `figure` (a SchematicSVG schematic), optional `symbols` (answer name => what it
+means, shown as a table), an optional SPICE `netlist` for
 checking by simulation, and a `comment`: the take-away shown once every answer is right.
 """
 mutable struct Problem
@@ -57,6 +58,7 @@ mutable struct Problem
     figure::Any
     netlist::Union{Nothing,String}
     comment::String
+    symbols::Dict{Symbol,String}     # what each answer means, where the problem defines it
     hints_shown::Int
 end
 
@@ -122,7 +124,8 @@ function problem(id::Symbol; seed::Integer=rand(UInt16))
     Problem(g.id, g.topic, UInt(seed), g.title, dedent(p.statement),
             Pair{Symbol,Answer}[k => v for (k, v) in pairs(p.answers)],
             dedent.(collect(String, get(p, :hints, String[]))), dedent(get(p, :solution, "")),
-            get(p, :figure, nothing), get(p, :netlist, nothing), dedent(get(p, :comment, "")), 0)
+            get(p, :figure, nothing), get(p, :netlist, nothing), dedent(get(p, :comment, "")),
+            Dict{Symbol,String}(pairs(get(p, :symbols, (;)))), 0)
 end
 
 """
@@ -298,6 +301,10 @@ mdparse(s) = Markdown.parse(replace(s, r"(\A|\n\n)\$(?!\$)" => s"\1 $"))
 "A schematic as a Markdown image, described in words for screen readers."
 figure_markdown(fig) = "![" * describe(fig) * "](data:image/svg+xml;base64," * base64encode(SchematicSVG.to_svg(fig)) * ")"
 
+"The answers as a table of symbols and what they mean, for problems that define them."
+symbol_table(p::Problem) = join(["| Answer | Meaning | Give it as |\n|:--|:--|:--|";
+    ["| `$k` | $(get(p.symbols, k, "")) | $(answer_kind(a)) |" for (k, a) in p.answers]], "\n")
+
 function markdown(p::Problem)
     io = IOBuffer()
     println(io, "### ", p.title, "\n")
@@ -305,6 +312,7 @@ function markdown(p::Problem)
     if p.figure !== nothing
         println(io, figure_markdown(p.figure), "\n")
     end
+    isempty(p.symbols) || println(io, symbol_table(p), "\n")
     println(io, "- **Answer:** `", asking(p), "`")
     p.netlist === nothing || println(io, "- **Simulate:** `netlist(p)` gives the circuit's SPICE netlist")
     println(io, "- **Help:** `hint(p)` for one hint at a time, `solution(p)` for the worked solution")

@@ -319,7 +319,13 @@ rename(hp::HomeworkProblem, s) = replace(s, r"\bp(?=[;)])" => "p$(hp.number)")
 
 answer_kind(a::Numeric) = a.value isa Quantity && unit(a.value) != NoUnits ? "with units, such as `1.0u\"$(unitcode(a.value))\"`" : "a plain number"
 "The unit of a value, as it is typed in a `u\"…\"` string."
-unitcode(v) = replace(plain_unit(unit(v)), " " => "*")
+function unitcode(v)
+    f = split(plain_unit(unit(v)))                               # "μA V^-2" → "μA/V^2"
+    num = filter(x -> !occursin("^-", x), f)
+    den = [replace(x, "^-1" => "", "^-" => "^") for x in f if occursin("^-", x)]
+    (isempty(num) || any(contains("//"), f)) && return join(f, "*")
+    join(num, "*") * (isempty(den) ? "" : "/" * (length(den) == 1 ? den[1] : "(" * join(den, "*") * ")"))
+end
 answer_kind(a::Choice) = "pick one: " * join(("`:$o`" for o in a.options), ", ", " or ")
 howto(hp) = "Answers: " * join(("`$k` ($(answer_kind(a)))" for (k, a) in hp.problem.answers), "; ") * "."
 
@@ -329,8 +335,12 @@ function markdown(hp::HomeworkProblem)
     println(io, rename(hp, p.statement), "\n")
     p.figure === nothing || println(io, figure_markdown(p.figure), "\n")
     println(io, "**Answers to give**\n")
-    for (k, a) in p.answers
-        println(io, "- `$k`: ", answer_kind(a))
+    if isempty(p.symbols)
+        for (k, a) in p.answers
+            println(io, "- `$k`: ", answer_kind(a))
+        end
+    else
+        println(io, symbol_table(p))
     end
     issolved(hp) && print(io, "\n**Already solved ✅**")
     String(take!(io))

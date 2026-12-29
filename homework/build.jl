@@ -49,7 +49,7 @@ function check_cell(n, id)
 end
 
 # The packages the notebooks load, and the oldest versions that will do.
-const NEEDED = ["MicroelectronicsProblems" => v"0.3.1-"]        # the final "-" lets a development version count
+const NEEDED = ["MicroelectronicsProblems" => v"0.4.2-"]        # the final "-" lets a development version count
 const REGISTRY = ("LEFT_registry", "https://github.com/cjwinstead/LEFT_registry")
 
 # Runs before any package is loaded, so it uses only what comes with Julia.

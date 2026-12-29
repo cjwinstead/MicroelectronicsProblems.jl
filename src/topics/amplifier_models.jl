@@ -186,6 +186,8 @@ register!(:amplifier_cascade, :amplifier_models, "Two amplifiers in cascade") do
      resistance). It drives a voltage amplifier (\$R_{in2}\$ = $(fmt(Ri2)), \$A_{vo}\$ = $(Av2) V/V, \$R_{out2}\$ = $(fmt(Ro2))) which is loaded by \$R_L\$ = $(fmt(RL)).
      Find the voltage gain of the first stage \$A_1\$ = \$v_{in2}\$/\$v_{in}\$ as loaded by the second, the overall gain
      \$v_{out}\$/\$v_{in}\$, and the output amplitude for a $(fmt(VA)) input.""",
+     symbols = (A1 = raw"**voltage gain of the first stage**, $v_{in2}/v_{in}$, as loaded by the second",
+                Av = raw"**overall voltage gain**, $v_{out}/v_{in}$", Vout = "**output signal amplitude**, for the given input amplitude"),
      answers = (A1 = Numeric(A1; rtol=0.02, errors=[ustrip(NoUnits, Gm * Ro1) => "that's the unloaded gain; \$R_{in2}\$ is in parallel with \$R_{out1}\$."]),
                 Av = Numeric(A; rtol=0.02), Vout = Numeric(uconvert(u"mV", VA * A); rtol=0.02)),
      hints = ["The first stage pushes \$G_m v_{in}\$ into \$R_{out1}\$ ∥ \$R_{in2}\$.", "Then the second stage multiplies by \$A_{vo}\$ and by its own load coupling."],
@@ -200,17 +202,31 @@ register!(:nonlinear_gain, :amplifier_models, "Linearize a nonlinear amplifier")
     VIN = round(VIN; digits=3); VA = pick(rng, [1, 2, 5, 10]) * u"mV"
     th = tanh(a * (VIN - v0)); G = M * a * (1 - th^2); VO = M * th
     vsat = acosh(sqrt(M * a)) / a
-    (statement = """An amplifier has the transfer characteristic \$v_{OUT}\$ = $(M) tanh($(a)(\$v_{IN}\$ − $(v0))), with voltages in volts.
-     Its input is a sine of amplitude $(fmt(VA)) on a DC offset \$V_{IN}\$ = $(VIN) V. Find the DC output \$V_{OUT}\$, the small-signal gain
-     at that bias point, and the output signal amplitude. How far (in volts) can \$V_{IN}\$ be from $(v0) V before the gain magnitude falls to 1, which
-     is where we say the amplifier saturates?""",
-     answers = (VOUT = Numeric(VO * u"V"; rtol=0.02), gain = Numeric(G; rtol=0.02, errors=[float(M * a) => "that's the peak gain, at \$v_{IN}\$ = $(v0) V; evaluate the slope at \$V_{IN}\$.", VO / VIN => "the gain is the slope d\$v_{OUT}\$/d\$v_{IN}\$, not the ratio of the DC voltages."]),
-                vout = Numeric(uconvert(u"mV", VA * G); rtol=0.02), dV = Numeric(vsat * u"V"; rtol=0.02)),
+    (statement = """An amplifier has the transfer characteristic
+
+     \$\$v_{OUT} = α \\tanh(β(v_{IN} - γ))\$\$
+
+     with α = $(M) V, β = $(a) V⁻¹ and γ = $(v0) V. Its input is a sine wave of amplitude $(fmt(VA)) on a DC offset \$V_{IN}\$ = $(VIN) V.
+     We consider this amplifier to be *saturated* when the magnitude of its gain is less than 1 V/V.
+     Find the DC output, the small-signal gain at this bias point, the output signal amplitude and the input dynamic range.""",
+     symbols = (VOUT = raw"**DC output voltage** $V_{OUT}$, when the input is $V_{IN}$ with no signal",
+                gain = raw"**small-signal gain**, the slope $dv_{OUT}/dv_{IN}$ at $V_{IN}$",
+                vout = raw"**output signal amplitude**, for the given input amplitude",
+                dV = raw"**input dynamic range**, the largest difference between $V_{IN}$ and γ, in either direction, before the amplifier saturates"),
+     answers = (VOUT = Numeric(VO * u"V"; rtol=0.02), gain = Numeric(G; rtol=0.02, errors=[float(M * a) => "that's the peak gain αβ, at \$v_{IN}\$ = γ; evaluate the slope at \$V_{IN}\$.", VO / VIN => "the gain is the slope d\$v_{OUT}\$/d\$v_{IN}\$, not the ratio of the DC voltages."]),
+                vout = Numeric(uconvert(u"mV", VA * G); rtol=0.02),
+                dV = Numeric(vsat * u"V"; rtol=0.02, errors=[2vsat * u"V" => "that's the whole range, from one side of γ to the other. Give the distance from γ to one side.",
+                                                              (v0 + vsat) * u"V" => "that's the input voltage where it saturates. Give its distance from γ."])),
      hints = ["The gain is the slope of the characteristic. The derivative of tanh(x) is 1 − tanh²(x).",
-              "By the chain rule, the gain is $(M) × $(a) × (1 − tanh²($(a)(\$V_{IN}\$ − $(v0)))).",
-              "For the last part, set the gain to 1 and solve: 1 − tanh²(x) = 1/cosh²(x)."],
-     solution = """tanh($(a)(\$V_{IN}\$ − $(v0))) = $(fmtnum(th)), so \$V_{OUT}\$ = $(fmtnum(VO)) V. The slope is $(M * a)(1 − $(fmtnum(th))²) = $(vv(G)), and the output amplitude
-     is $(fmt(uconvert(u"mV", VA * G))). The gain is 1 where cosh²(x) = $(M * a), i.e. x = $(fmtnum(a * vsat)), or \$V_{IN}\$ − $(v0) V = ±$(fmtnum(vsat)) V.""",
+              "By the chain rule, the gain is αβ(1 − tanh²(β(\$V_{IN}\$ − γ))). The units of α and β cancel.",
+              "For the dynamic range, set the gain to 1 and solve for x = β(\$V_{IN}\$ − γ), using 1 − tanh²(x) = 1/cosh²(x). Julia's inverse of `cosh` is `acosh`."],
+     solution = """**DC output.** β(\$V_{IN}\$ − γ) = $(a) V⁻¹ × ($(VIN) V − $(v0) V) = $(fmtnum(a * (VIN - v0))), and its tanh is $(fmtnum(th)), so \$V_{OUT}\$ = $(M) V × ($(fmtnum(th))) = $(fmtnum(VO)) V.
+
+     **Gain.** The slope is αβ(1 − tanh²(β(\$V_{IN}\$ − γ))) = $(M) V × $(a) V⁻¹ × (1 − ($(fmtnum(th)))²) = $(vv(G)).
+
+     **Output amplitude.** $(vv(G)) × $(fmt(VA)) = $(fmt(uconvert(u"mV", VA * G))).
+
+     **Input dynamic range.** The gain αβ/cosh²(x) falls to 1 where cosh(x) = √(αβ) = √$(M * a), so x = $(fmtnum(a * vsat)). The range is x/β = $(fmtnum(a * vsat))/($(a) V⁻¹) = $(fmtnum(vsat)) V on either side of γ.""",
      comment = "The bias point sets the gain. Move it and the same circuit becomes a different amplifier, which is why biasing gets so much attention in this course.")
 end
 
@@ -229,6 +245,7 @@ register!(:differential_resistance, :amplifier_models, "Differential resistance 
 
      The device is biased at $(V) V. Estimate its differential resistance \$r_x\$ = d\$v_X\$/d\$i_X\$ there from the two nearest measurements,
      and the change in its current when the voltage rises by $(fmt(vx)).""",
+     symbols = (rx = raw"**differential resistance**, $dv_X/di_X$ at the bias point", ix = "**change in the current** for the given change in voltage"),
      answers = (rx = Numeric(r; rtol=0.02, errors=[uconvert(u"kΩ", V * u"V" / (I * u"μA")) => "that's the large-signal ratio V/I. The differential resistance is the slope ΔV/ΔI."]),
                 ix = Numeric(uconvert(u"μA", vx / r); rtol=0.02)),
      hints = ["$(V) V lies halfway between two rows of the table.", "\$r_x\$ ≈ ΔV/ΔI between those rows."],
@@ -236,22 +253,62 @@ register!(:differential_resistance, :amplifier_models, "Differential resistance 
      comment = "Never use the ratio of the DC values, V/I, for signals. Around a bias point the device looks like a resistor equal to the *slope* of its curve.")
 end
 
+const THERMISTOR_ART = """
+ vdd
+  |
+  R1
+  |
+  +--@vout
+  |
+  RT
+  |
+ gnd
+"""
+
 register!(:thermistor_linearization, :amplifier_models, "Linearize a thermistor") do rng
-    R0 = pick(rng, [1, 2, 5, 10, 20]) * u"kΩ"; B = pick(rng, [3000, 3300, 3500, 3800, 4000]); T0 = 300
-    dT = pick(rng, [2, 3, 5, -2, -3, -5]); VDD = pick(rng, [3.0, 5.0, 9.0]) * u"V"
-    s = uconvert(u"Ω", -R0 * B / T0^2)                     # per kelvin
+    R0 = pick(rng, [1, 2, 5, 10, 20]) * u"kΩ"; B = pick(rng, [3000, 3300, 3500, 3800, 4000]) * u"K"; T0 = 300u"K"
+    dT = pick(rng, [2, 3, 5, -2, -3, -5]) * u"K"; VDD = pick(rng, [3.0, 5.0, 9.0]) * u"V"
+    R1 = float(R0) * pick(rng, [0.5, 1, 2])
+    divider(R) = uconvert(u"V", VDD * R / (R + R1))
+    V0 = divider(R0); s = uconvert(u"kΩ/K", -R0 * B / T0^2)
     Rl = uconvert(u"kΩ", R0 + s * dT); Re = uconvert(u"kΩ", R0 * exp(-B * (1 / T0 - 1 / (T0 + dT))))
-    dV = uconvert(u"mV", VDD * R0 / (2R0)^2 * s * dT)
-    (statement = """A thermistor follows \$R\$ = \$R_0 e^{-B(1/T_0 - 1/T)}\$ with \$R_0\$ = $(fmt(R0)) at \$T_0\$ = $(T0) K and B = $(B) K.
-     Linearize it at \$T_0\$: find the slope dR/dT (give the change per kelvin, with its sign) and the resistance the linear
-     model predicts for a temperature change of $(dT > 0 ? "+" : "−")$(abs(dT)) K. The thermistor is the bottom resistor of a divider with a fixed
-     $(fmt(R0)) resistor on top and a $(fmt(VDD)) supply. Using small-signal analysis, by how much does the output voltage change (with its sign)?""",
-     answers = (slope = Numeric(s; rtol=0.02, errors=[-s => "resistance *falls* as temperature rises."]),
-                R = Numeric(Rl; rtol=0.003, errors=[Re => "that's the exact exponential; the question asks for the linear model's prediction."]),
-                dV = Numeric(dV; rtol=0.03, errors=[-dV => "check the sign: the output moves the same way as the lower resistor."])),
-     hints = ["Differentiate: dR/dT at \$T_0\$ is −\$R_0 B\$/\$T_0^2\$.", "R ≈ \$R_0\$ + (dR/dT) ΔT.",
-              "\$V_{out}\$ = \$V_{DD}\$ R/(R + \$R_0\$). Its slope at R = \$R_0\$ is \$V_{DD}\$/(4\$R_0\$)."],
-     solution = """dR/dT = −\$R_0 B\$/\$T_0^2\$ = $(fmt(s)) per kelvin, so R ≈ $(fmt(Rl; sig=4)) (the exact value is $(fmt(Re; sig=4))).
-     The divider's slope is \$V_{DD}\$/(4\$R_0\$), so Δ\$V_{out}\$ = $(fmt(dV)).""",
+    vR = VDD * R1 / (R0 + R1)^2; g = uconvert(u"mV/K", vR * s); dV = uconvert(u"mV", g * dT)
+    signed(x) = (ustrip(x) > 0 ? "+" : "−") * fmt(abs(x))
+    (statement = """This circuit measures temperature. \$R_T\$ is a thermistor, a resistor that depends on the temperature T:
+
+     \$\$R_T = R_0 e^{-B(1/T_0 - 1/T)}\$\$
+
+     with \$R_0\$ = $(fmt(R0)), \$T_0\$ = $(fmt(T0)) and B = $(ustrip(B)) K. The other resistor is \$R_1\$ = $(fmt(R1)), and the supply is \$V_{DD}\$ = $(fmt(VDD)).
+     The output is \$v_{OUT}\$ = \$V_{DD} R_T/(R_T + R_1)\$.
+
+     The temperature is \$T_0\$, then changes by ΔT = $(signed(dT)). Use small-signal analysis to estimate how far \$R_T\$ and \$v_{OUT}\$ move:
+
+     1. Find the output \$V_0\$ at \$T_0\$, where \$R_T\$ = \$R_0\$. This is the bias point.
+     2. Find the derivative d\$R_T\$/dT, evaluate it at \$T_0\$, and use it to estimate \$R_T\$ after the change: \$R_T\$ ≈ \$R_0\$ + (d\$R_T\$/dT) ΔT.
+     3. Find the derivative d\$v_{OUT}\$/dT with the chain rule, evaluate it at \$T_0\$, and use it to estimate the change in the output: Δ\$v_{OUT}\$ ≈ (d\$v_{OUT}\$/dT) ΔT.""",
+     symbols = (V0 = raw"**output at the bias point**, $v_{OUT}$ when T = $T_0$",
+                dRdT = raw"**slope of the thermistor**, $dR_T/dT$ at $T_0$, with its sign",
+                RT = raw"**estimated thermistor resistance** after the change, from the slope",
+                dvdT = raw"**slope of the output**, $dv_{OUT}/dT$ at $T_0$, with its sign",
+                dV = raw"**estimated change in the output**, Δ$v_{OUT}$, from the slope, with its sign"),
+     answers = (V0 = Numeric(V0; rtol=0.01, errors=[VDD - V0 => "that's the voltage across \$R_1\$. The output is across the thermistor."]),
+                dRdT = Numeric(s; rtol=0.02, errors=[-s => "check the sign: this thermistor's resistance *falls* as the temperature rises."]),
+                RT = Numeric(Rl; rtol=0.003, errors=[Re => "that's the exact exponential. Estimate it from the slope instead."]),
+                dvdT = Numeric(g; rtol=0.02, errors=[-g => "check the sign: \$v_{OUT}\$ moves the same way as \$R_T\$."]),
+                dV = Numeric(dV; rtol=0.02, errors=[-dV => "check the sign: \$v_{OUT}\$ moves the same way as \$R_T\$.",
+                                                     uconvert(u"mV", divider(Rl) - V0) => "that's the divider worked out again with the new \$R_T\$, which is also a good estimate. Here, use the slope d\$v_{OUT}\$/dT.",
+                                                     uconvert(u"mV", divider(Re) - V0) => "that's the exact change. Estimate it from the slope d\$v_{OUT}\$/dT."])),
+     hints = ["Differentiate the exponential: d/dT of −B(1/\$T_0\$ − 1/T) is −B/T². At T = \$T_0\$ the exponential itself is 1.",
+              "So d\$R_T\$/dT = −\$R_0 B\$/\$T_0^2\$ at \$T_0\$. Keep the units: kΩ·K/K² is kΩ/K.",
+              "Chain rule: d\$v_{OUT}\$/dT = (d\$v_{OUT}\$/d\$R_T\$)(d\$R_T\$/dT). You already have the second factor.",
+              "By the quotient rule, d\$v_{OUT}\$/d\$R_T\$ = \$V_{DD} R_1\$/(\$R_T\$ + \$R_1\$)². Evaluate it at \$R_T\$ = \$R_0\$."],
+     solution = """**1. Bias point.** \$V_0\$ = \$V_{DD} R_0\$/(\$R_0\$ + \$R_1\$) = $(fmt(V0)).
+
+     **2. Thermistor.** d\$R_T\$/dT = −(B/T²)\$R_T\$, which is −\$R_0 B\$/\$T_0^2\$ = $(fmt(s)) at \$T_0\$. So \$R_T\$ ≈ $(fmt(R0)) + ($(fmt(s)))($(signed(dT))) = $(fmt(Rl; sig=4)). (The exact value is $(fmt(Re; sig=4)).)
+
+     **3. Output.** d\$v_{OUT}\$/d\$R_T\$ = \$V_{DD} R_1\$/(\$R_0\$ + \$R_1\$)² = $(fmtnum(ustrip(u"V/kΩ", vR))) V/kΩ. Multiply by d\$R_T\$/dT to get d\$v_{OUT}\$/dT = $(fmt(g)), so Δ\$v_{OUT}\$ ≈ ($(fmt(g)))($(signed(dT))) = $(fmt(dV)).
+
+     To check, put the new \$R_T\$ into the divider: \$V_{DD} R_T\$/(\$R_T\$ + \$R_1\$) − \$V_0\$ = $(fmt(uconvert(u"mV", divider(Rl) - V0))). The two estimates differ a little, because the slope of the divider changes as \$R_T\$ moves. The smaller the change, the better they agree.""",
+     figure = ampfig(THERMISTOR_ART, Dict("R1" => R1), Dict("R1" => raw"$R_1$", "RT" => raw"$R_T$", "vdd" => raw"$V_{DD}$", "vout" => raw"$v_{OUT}$")),
      comment = "Two linearizations in a row: the sensor's and the divider's. Slopes multiply, exactly like the gains of cascaded amplifiers.")
 end

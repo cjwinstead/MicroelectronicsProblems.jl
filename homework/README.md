@@ -11,7 +11,7 @@ julia --project=homework homework/build.jl
 ## Before the first notebook goes out
 
 1. **Release the package.** The first cell of each notebook installs MicroelectronicsProblems
-   (0.3.1 or later) from LEFT_registry, so the release has to be registered there. The homework
+   (0.4.2 or later) from LEFT_registry, so the release has to be registered there. The homework
    doesn't need Microelectronics. Students need Julia
    1.10.10 or later, and Jupyter with IJulia, before they can open a notebook. If a homework needs a
    newer package, raise its version in `NEEDED` in `build.jl` and rebuild.

@@ -427,6 +427,29 @@ end
         @test val(:R1) == 7
     end
 
+    @testset "answers with meanings" begin
+        M = MicroelectronicsProblems
+        for id in keys(M.CATALOG)
+            p = problem(id; seed=3)
+            isempty(p.symbols) || @test Set(keys(p.symbols)) == Set(first.(p.answers))
+        end
+        hw = homework("HW02", [:nonlinear_gain, :thermistor_linearization]; anumber="A00000001", dir=nothing)
+        @test occursin("| `dV` | **input dynamic range**", M.markdown(hw[1]))
+        @test occursin("`1.0u\"kΩ/K\"`", M.markdown(hw[2])) && occursin("| `dV` |", M.markdown(hw[2].problem))
+        # the thermistor answers fit together, and agree with numerical derivatives
+        for seed in 1:20
+            p = problem(:thermistor_linearization; seed); a = answers(p)
+            text = replace(p.statement, "\$" => "")             # R_0 = 5.0 kΩ, …
+            given(name) = (m = match(Regex("\\Q$name\\E = ([\\d.]+) (kΩ|Ω|V)"), text); parse(Float64, m[1]) * uparse(m[2]))
+            R0, R1, VDD = given("R_0"), given("R_1"), given("V_{DD}")
+            B = parse(Float64, match(r"B = (\d+) K", p.statement)[1]) * u"K"
+            RT(T) = R0 * exp(-B * (1 / 300u"K" - 1 / T)); v(T) = VDD * RT(T) / (RT(T) + R1)
+            h = 0.01u"K"; slope(f) = (f(300u"K" + h) - f(300u"K" - h)) / 2h
+            @test a.V0 ≈ v(300u"K") && isapprox(a.dRdT, slope(RT); rtol=1e-4) && isapprox(a.dvdT, slope(v); rtol=1e-4)
+            @test a.RT ≈ R0 + a.dRdT * (a.dV / a.dvdT)
+        end
+    end
+
     @testset "units look the same on every computer" begin
         # Unitful writes exponents differently on a Mac
         M = MicroelectronicsProblems
@@ -434,7 +457,7 @@ end
             withenv("UNITFUL_FANCY_EXPONENTS" => fancy) do
                 @test M.unitstr(u"μA/V^2") == "μA/V²" && M.unitstr(u"cm^2/(V*s)") == "cm²/(V·s)"
                 @test M.unitstr(u"cm^-3") == "cm⁻³" && M.unitstr(u"V/cm") == "V/cm" && M.unitstr(u"s^-1") == "s⁻¹"
-                @test M.unitcode(1.0u"μA/V^2") == "μA*V^-2" && uparse(M.unitcode(1.0u"μA/V^2")) == u"μA/V^2"
+                @test M.unitcode(1.0u"μA/V^2") == "μA/V^2" && uparse(M.unitcode(1.0u"μA/V^2")) == u"μA/V^2"
                 @test M.tidystring(200.0u"μA/V^2") == "200.0 μA/V²"
             end
         end
