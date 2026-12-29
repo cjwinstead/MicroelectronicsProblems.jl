@@ -16,6 +16,7 @@ const TIDY_UNITS = merge(Dict(k => v for (k, v) in PREFIXED if !(k in (u"m", u"s
     u"V*s" => [u"V*s", u"mV*s", u"μV*s"],
     u"V^-1" => [u"V^-1"], u"V^2" => [u"V^2"], u"A^2" => [u"A^2"]))
 const HERTZ = [u"GHz", u"MHz", u"kHz", u"Hz"]
+const RADIANS = [u"Grad/s", u"Mrad/s", u"krad/s", u"rad/s"]
 
 factors(u) = typeof(u).parameters[1]
 isreal_quantity(x) = x isa Quantity && ustrip(x) isa Union{AbstractFloat,Integer,Rational} && unit(x) isa Unitful.FreeUnits
@@ -34,9 +35,11 @@ function tidy(x)
     length(f) == 1 && first(f).power == 1 && return v           # one simple unit: the student's choice
     dimension(x) == NoDims && return uconvert(NoUnits, float(x))
     if dimension(x) == dimension(u"Hz")
-        # 1/s could be Hz or rad/s, so call it Hz only if Hz went into the calculation
-        any(y -> occursin("Hertz", string(typeof(y))), f) || return uconvert(u"s^-1", float(x))
-        choices = HERTZ
+        # 1/s could be Hz or rad/s, so call it one of them only if that went into the calculation
+        has(abbr) = any(p -> Unitful.abbr(p) == abbr && p.power == 1, f)
+        has("rad") || has("Hz") || return uconvert(u"s^-1", float(x))
+        choices = has("rad") ? RADIANS : HERTZ
+        unit(x) in choices && return v
     else
         i = findfirst(b -> dimension(b) == dimension(x), collect(keys(TIDY_UNITS)))
         i === nothing && return v

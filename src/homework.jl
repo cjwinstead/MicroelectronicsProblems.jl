@@ -319,7 +319,7 @@ rename(hp::HomeworkProblem, s) = replace(s, r"\bp(?=[;)])" => "p$(hp.number)")
 
 answer_kind(a::Numeric) = a.value isa Quantity && unit(a.value) != NoUnits ? "with units, such as `1.0u\"$(unitcode(a.value))\"`" : "a plain number"
 "The unit of a value, as it is typed in a `u\"…\"` string."
-unitcode(v) = replace(string(unit(v)), " " => "*")
+unitcode(v) = replace(plain_unit(unit(v)), " " => "*")
 answer_kind(a::Choice) = "pick one: " * join(("`:$o`" for o in a.options), ", ", " or ")
 howto(hp) = "Answers: " * join(("`$k` ($(answer_kind(a)))" for (k, a) in hp.problem.answers), "; ") * "."
 

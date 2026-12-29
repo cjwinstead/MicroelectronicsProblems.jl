@@ -427,6 +427,19 @@ end
         @test val(:R1) == 7
     end
 
+    @testset "units look the same on every computer" begin
+        # Unitful writes exponents differently on a Mac
+        M = MicroelectronicsProblems
+        for fancy in ("true", "false")
+            withenv("UNITFUL_FANCY_EXPONENTS" => fancy) do
+                @test M.unitstr(u"μA/V^2") == "μA/V²" && M.unitstr(u"cm^2/(V*s)") == "cm²/(V·s)"
+                @test M.unitstr(u"cm^-3") == "cm⁻³" && M.unitstr(u"V/cm") == "V/cm" && M.unitstr(u"s^-1") == "s⁻¹"
+                @test M.unitcode(1.0u"μA/V^2") == "μA*V^-2" && uparse(M.unitcode(1.0u"μA/V^2")) == u"μA/V^2"
+                @test M.tidystring(200.0u"μA/V^2") == "200.0 μA/V²"
+            end
+        end
+    end
+
     @testset "tidy units" begin
         t = MicroelectronicsProblems.tidystring
         I = 5u"V" / 2u"kΩ"
@@ -436,6 +449,7 @@ end
         @test t(1.5u"kΩ" * 10u"nF") == "15.0 μs"
         @test t(1 / (15.0u"μs")) == "66667.0 s⁻¹"                   # could be rad/s, so not called Hz
         @test t(uconvert(u"kHz", 1 / (15.0u"μs"))) == "66.667 kHz"
+        @test t(100.0u"rad/s") == "100.0 rad/s" && t(6.0u"rad" / 1u"ms") == "6.0 krad/s"
         @test t(1u"V" / 20u"mV") == "50.0"
         @test t(2 * 100u"μA" / 0.2u"V") == "1.0 mS" && t(200u"μA/V^2") == "200 μA/V²"
         @test t(0.1u"V" + 0.2u"V") == "0.3 V" && t(0u"V" / 1u"kΩ") == "0.0 A"

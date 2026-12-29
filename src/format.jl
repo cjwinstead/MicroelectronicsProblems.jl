@@ -60,10 +60,13 @@ function fmt(q; sig=3, unit=nothing)
     fmtnum(ustrip(q), sig) * " " * unitstr(u)
 end
 
+# Unitful's own text for a unit, such as "μA V^-2". On a Mac it would use "V⁻²" by default.
+plain_unit(u) = sprint(show, u; context=:fancy_exponent => false)
+
 # "μA V^-2" → "μA/V²", "cm^2 s^-1 V^-1" → "cm²/(V·s)", "V cm^-1" → "V/cm"
 function unitstr(u)
     num, den = String[], String[]
-    for tok in split(string(u))
+    for tok in split(plain_unit(u))
         m = match(r"^(.+?)(?:\^(-?\d+))?$", tok)
         b, e = m[1], m[2] === nothing ? 1 : parse(Int, m[2])
         part(x) = abs(x) == 1 ? b : b * sup(abs(x))
