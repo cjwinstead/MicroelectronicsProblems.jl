@@ -63,27 +63,6 @@ end
 # Unitful's own text for a unit, such as "μA V^-2". On a Mac it would use "V⁻²" by default.
 plain_unit(u) = sprint(show, u; context=:fancy_exponent => false)
 
-# "μA V^-2" → "μA/V²", "cm^2 s^-1 V^-1" → "cm²/(V·s)", "V cm^-1" → "V/cm"
-function unitstr(u)
-    num, den = String[], String[]
-    for tok in split(plain_unit(u))
-        m = match(r"^(.+?)(?:\^(-?\d+))?$", tok)
-        b, e = m[1], m[2] === nothing ? 1 : parse(Int, m[2])
-        part(x) = abs(x) == 1 ? b : b * sup(abs(x))
-        e > 0 ? push!(num, part(e)) : push!(den, part(e))
-    end
-    isempty(num) && return join((d * "⁻" * (endswith(d, r"[²³⁴]") ? "" : "¹") for d in den), "·") |> fixneg
-    first_ = ("V", "A", "Ω", "F", "C", "S")
-    order(x) = something(findfirst(p -> startswith(x, p) || endswith(replace(x, r"[⁰¹²³⁴⁵⁶⁷⁸⁹]" => ""), p), first_), 99)
-    sort!(num; by=order); sort!(den; by=order)
-    n = join(num, "·")
-    isempty(den) && return n
-    d = length(den) == 1 ? den[1] : "(" * join(den, "·") * ")"
-    n * "/" * d
-end
-# "cm³⁻" → "cm⁻³" (move the minus sign in front of the exponent digits)
-fixneg(s) = replace(replace(s, r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)⁻" => m -> "⁻" * chop(m)), "⁻¹" => "⁻¹")
-
 # ───────── random "nice" values ─────────
 
 "A value from `vals`, at random."

@@ -22,7 +22,8 @@ module MicroelectronicsProblems
 using Random, Markdown, Base64, Logging, Dates, SHA, TOML
 using StableRNGs
 using Unitful
-using Unitful: NoDims
+using TidyUnits                      # tidy, show_tidy_units and @results, shared with Microelectronics
+using TidyUnits: tidystring, unitstr
 using SchematicSVG
 
 export Problem, Numeric, Choice
@@ -32,7 +33,6 @@ export assignment, tidy, show_tidy_units, @results
 export @u_str, uconvert, ustrip, unit
 
 include("format.jl")
-include("units.jl")
 include("materials.jl")
 include("core.jl")
 include("describe.jl")

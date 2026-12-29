@@ -455,7 +455,7 @@ end
         @test t(0.1u"V" + 0.2u"V") == "0.3 V" && t(0u"V" / 1u"kΩ") == "0.0 A"
         @test t(1e16u"cm^-3") == "1.0e16 cm⁻³" && t(3) == "3" && t("text") == "text"
         @test tidy(I) == I && unit(tidy(I)) == u"mA"
-        @test !MicroelectronicsProblems.TIDY[]                      # Unitful's display is untouched until a notebook asks
+        @test !MicroelectronicsProblems.TidyUnits.TIDY[]                     # Unitful's display is untouched until a notebook asks
         z = (3 + 4im) * 1u"V" / 2u"kΩ"
         @test t(z) == "(1.5 + 2.0im) mA" && t((1 + 2im) * 1u"V" / 1u"mV") == "1000.0 + 2000.0im"
         # turning the display on and off
